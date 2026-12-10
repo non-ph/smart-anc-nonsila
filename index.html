@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ระบบติดตามการฝากครรภ์เชิงรุก | รพ.โนนศิลา</title>
+
+  <!-- Google Fonts: Sarabun & Prompt สำหรับความคมชัด อ่านง่ายบนมือถือ -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Sarabun', 'sans-serif'],
+            display: ['Prompt', 'sans-serif']
+          },
+          colors: {
+            medical: {
+              50: '#fff5f8',
+              100: '#ffe4ee',
+              200: '#fecce0',
+              300: '#fba3c6',
+              500: '#e85d92',
+              600: '#d4427a',
+              700: '#b32d62',
+              800: '#8f224d'
+            },
+            softgreen: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              200: '#a7f3d0',
+              500: '#10b981',
+              600: '#059669'
+            }
+          },
+          boxShadow: {
+            soft: '0 6px 24px -6px rgba(212, 66, 122, 0.10), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+            card: '0 2px 14px -2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(212, 66, 122, 0.06)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- LINE LIFF SDK v2 -->
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      overflow-x: clip;
+      font-family: 'Sarabun', sans-serif;
+      background-color: #fffafd;
+      background-image: radial-gradient(circle at 0% 0%, #fff0f6 0%, transparent 45%), radial-gradient(circle at 100% 0%, #ecfdf5 0%, transparent 40%);
+      background-attachment: fixed;
+      color: #334155;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    main, section, form, article, div {
+      min-width: 0;
+    }
+    /* ป้องกัน iOS Auto-Zoom และป้องกัน Input/Select ล้นจอมือถือ */
+    input, select, textarea {
+      font-size: 16px !important;
+      max-width: 100%;
+      min-width: 0;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      box-shadow: 0 0 0 3px rgba(232, 93, 146, 0.14);
+    }
+    input[type="date"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      max-width: 100%;
+    }
+    p, span, h1, h2, h3, h4, li, label {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    /* ปรับปรุงการสัมผัสบนมือถือและแอนิเมชันนุ่มนวล */
+    button, a, label {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:active {
+      transform: scale(0.985);
+    }
+    .rounded-2xl {
+      border-radius: 1.25rem;
+    }
+  </style>
+</head>
+<body class="min-h-screen min-h-[100dvh] flex flex-col">
+
+  <!-- ==================== 1. PDPA e-Consent Gate ==================== -->
+  <div id="pdpa-gate" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border border-medical-100 flex flex-col max-h-[90dvh]">
+      <div class="bg-gradient-to-r from-medical-50 via-white to-softgreen-50 px-5 py-4 border-b border-medical-100">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-medical-100 text-medical-700 flex items-center justify-center text-xl shrink-0">🛡️</div>
+          <div>
+            <h2 class="font-display text-lg font-bold leading-tight text-medical-800">ข้อตกลงคุ้มครองข้อมูลส่วนบุคคล (PDPA)</h2>
+            <p class="text-xs text-slate-500">คลินิกฝากครรภ์ โรงพยาบาลโนนศิลา จ.ขอนแก่น</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-3.5 text-base leading-relaxed text-slate-600">
+        <p class="font-display font-semibold text-medical-800">
+          ระบบค้นหาและติดตามหญิงตั้งครรภ์เชิงรุก (SMART ANC)
+        </p>
+        <p class="text-sm sm:text-base">
+          เพื่อให้เป็นไปตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) โรงพยาบาลโนนศิลาจะเก็บรวบรวม ใช้ และประมวลผลข้อมูลของท่านเพื่อวัตถุประสงค์ทางการแพทย์และการดูแลครรภ์อย่างปลอดภัยเท่านั้น:
+        </p>
+        <ul class="list-disc pl-5 space-y-1.5 text-sm bg-medical-50/70 p-4 rounded-2xl border border-medical-100 text-slate-700">
+          <li><strong>ข้อมูลที่จัดเก็บ:</strong> ชื่อ-สกุล, เบอร์โทรศัพท์, หมู่บ้าน, วันแรกของประจำเดือนครั้งสุดท้าย (LMP), ปัจจัยเสี่ยง และประวัติการนัดหมายฝากครรภ์</li>
+          <li><strong>การปกปิดข้อมูล:</strong> ข้อมูลสุขภาพเชิงลึกจะเข้าถึงได้เฉพาะบุคลากรทางการแพทย์ที่ได้รับมอบหมายเท่านั้น</li>
+          <li><strong>การบันทึก Log:</strong> ทุกการเข้าถึงและแก้ไขข้อมูลจะถูกบันทึกเวลา (Timestamp) และผู้ใช้งานเพื่อความปลอดภัย</li>
+        </ul>
+
+        <label class="flex items-start gap-3 p-3.5 rounded-2xl border-2 border-softgreen-200 bg-softgreen-50/50 cursor-pointer hover:bg-softgreen-50 transition mt-2 min-h-[48px]">
+          <input id="pdpa-checkbox" type="checkbox" class="mt-1 w-6 h-6 accent-softgreen-600 rounded cursor-pointer shrink-0" />
+          <span class="text-sm sm:text-base font-medium text-slate-700">
+            ข้าพเจ้าได้อ่านและเข้าใจวัตถุประสงค์แล้ว และ<strong class="text-softgreen-600">ยินยอม</strong>ให้จัดเก็บและประมวลผลข้อมูลเพื่อการดูแลครรภ์อย่างปลอดภัย
+          </span>
+        </label>
+      </div>
+
+      <div class="p-4 bg-white border-t border-slate-100">
+        <button id="pdpa-accept-btn" type="button" disabled
+          class="w-full min-h-[50px] rounded-2xl font-display font-bold text-base sm:text-lg text-white bg-slate-300 cursor-not-allowed transition shadow-sm">
+          ยืนยันและเข้าสู่ระบบ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. Header & Navigation (Frosted Glass Modern) ==================== -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-medical-100/90 shadow-card w-full max-w-full overflow-hidden">
+    <div class="max-w-3xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-medical-100 to-softgreen-100 border border-medical-200/70 flex items-center justify-center text-xl shrink-0 shadow-sm">
+          🌸
+        </div>
+        <div class="min-w-0 flex-1">
+          <h1 class="font-display font-bold text-sm sm:text-base text-medical-800 truncate">SMART ANC รพ.โนนศิลา</h1>
+          <p id="header-user-info" class="text-xs text-slate-500 truncate">กำลังเชื่อมต่อ LINE LIFF...</p>
+        </div>
+      </div>
+
+      <!-- แสดงป้ายบทบาทปัจจุบัน (และตัวสลับบทบาทเฉพาะโหมดทดสอบ localhost/?demo=1) + ปุ่มปิด LIFF -->
+      <div class="shrink-0 flex items-center gap-1.5">
+        <span id="role-badge" class="bg-medical-50 text-medical-700 border border-medical-200 rounded-full px-3 py-1 text-xs font-display font-semibold whitespace-nowrap">
+          🤰 คุณแม่
+        </span>
+        <select id="role-switcher" aria-label="สลับบทบาทผู้ใช้งาน"
+          class="hidden bg-medical-50 text-medical-800 border border-medical-200 rounded-xl px-2 py-1.5 text-xs sm:text-sm font-medium focus:outline-none max-w-[130px]">
+          <option value="vhv" class="text-slate-800">👩‍⚕️ อสม.</option>
+          <option value="pregnant" class="text-slate-800">🤰 คุณแม่</option>
+          <option value="nurse" class="text-slate-800">🩺 พยาบาล</option>
+        </select>
+        <button id="liff-close-btn" type="button" title="ปิดหน้าต่าง LINE"
+          class="hidden min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-slate-100 hover:bg-medical-100 text-slate-600 text-xs sm:text-sm font-bold shrink-0 transition">
+          ✕
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- แถบโหมดทดลองใช้งาน (Public Demo Sandbox — ข้อมูลจำลองทั้งหมด ไม่แตะฐานข้อมูลจริง) -->
+  <div id="demo-banner" class="hidden bg-gradient-to-r from-medical-50 via-white to-softgreen-50 border-b border-medical-200 px-3 py-3">
+    <div class="max-w-3xl mx-auto space-y-2.5 text-center">
+      <p class="text-xs sm:text-sm text-medical-800 font-medium">
+        ✨ <strong>โหมดทดลองใช้งาน (Demo Sandbox)</strong> — ข้อมูลจำลองทั้งหมดเพื่อสาธิตระบบ (ทดลองค้นหา HN: <code class="bg-white px-1.5 py-0.5 rounded border border-medical-200 font-bold">670000123</code> ยืนยันด้วยอายุ <code class="bg-white px-1.5 py-0.5 rounded border border-medical-200 font-bold">28</code>)
+      </p>
+      <div class="grid grid-cols-3 gap-2 max-w-md mx-auto">
+        <button type="button" data-demo-role="pregnant"
+          class="demo-role-btn min-h-[40px] px-2 rounded-xl text-xs sm:text-sm font-display font-bold border transition bg-medical-600 text-white border-medical-600 shadow-sm">
+          🤰 คุณแม่
+        </button>
+        <button type="button" data-demo-role="vhv"
+          class="demo-role-btn min-h-[40px] px-2 rounded-xl text-xs sm:text-sm font-display font-bold border transition bg-white text-slate-700 border-slate-200 hover:bg-softgreen-50">
+          👩‍⚕️ อสม.
+        </button>
+        <button type="button" data-demo-role="nurse"
+          class="demo-role-btn min-h-[40px] px-2 rounded-xl text-xs sm:text-sm font-display font-bold border transition bg-white text-slate-700 border-slate-200 hover:bg-medical-50">
+          🩺 พยาบาล ANC
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3. Main Content ==================== -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-5 space-y-5 overflow-x-hidden">
+
+    <!-- ########## VIEW A: โมดูลสำหรับ อสม. (role=vhv) ########## -->
+    <section id="view-vhv" class="hidden space-y-5">
+      <!-- Tabs -->
+      <div class="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl shadow-sm border border-medical-100">
+        <button type="button" data-vhv-tab="screen"
+          class="vhv-tab-btn min-h-[48px] rounded-xl font-display font-semibold text-base bg-medical-600 text-white shadow-sm transition">
+          📝 คัดกรองรายใหม่
+        </button>
+        <button type="button" data-vhv-tab="list"
+          class="vhv-tab-btn min-h-[48px] rounded-xl font-display font-semibold text-base text-slate-600 hover:bg-medical-50 transition">
+          📋 เคสในความดูแล
+        </button>
+      </div>
+
+      <!-- Tab 1: ฟอร์มคัดกรองเชิงรุก -->
+      <form id="vhv-screen-form" class="bg-white rounded-2xl shadow-sm border border-medical-100 p-5 space-y-5">
+        <div class="border-b border-slate-100 pb-3">
+          <h2 class="font-display text-xl font-bold text-medical-800">แบบคัดกรองหญิงตั้งครรภ์เชิงรุก</h2>
+          <p class="text-sm text-slate-500">ส่งเสริมการฝากครรภ์ครั้งแรกก่อนอายุครรภ์ 12 สัปดาห์</p>
+        </div>
+
+        <div class="space-y-4">
+          <!-- ค้นหาด้วยเลข HN พร้อมยืนยันตัวตน 2 ชั้น (PDPA/EC) -->
+          <div class="bg-softgreen-50 border border-softgreen-200 rounded-2xl p-3.5 space-y-2.5">
+            <div>
+              <label for="vhv-hn-lookup" class="block text-sm font-bold text-medical-800">
+                🔐 ดึงข้อมูลด้วยเลข HN (ยืนยันตัวตน 2 ชั้น ตามมาตรฐาน PDPA)
+              </label>
+              <p class="text-xs text-slate-600 mt-0.5">กรอกเลข HN คู่กับเลขท้าย 4 ตัวเบอร์โทร หรือ อายุ (ปี) ตามทะเบียน</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="vhv-hn-lookup" type="text" placeholder="เลข HN เช่น 670000476"
+                class="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-medical-300 bg-white focus:border-medical-500 outline-none" />
+              <input id="vhv-hn-verify" type="text" inputmode="numeric" placeholder="เลขท้าย 4 ตัวเบอร์โทร หรือ อายุ (ปี)"
+                class="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-medical-300 bg-white focus:border-medical-500 outline-none" />
+            </div>
+            <button id="vhv-hn-btn" type="button"
+              class="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-medical-700 hover:bg-medical-800 text-white font-display font-bold transition">
+              🔍 ยืนยันและดึงข้อมูล
+            </button>
+          </div>
+
+          <div>
+            <label for="vhv-patient-name" class="block text-base font-semibold text-slate-700 mb-1.5">
+              ชื่อ-สกุล หรือ รหัสอ้างอิง <span class="text-red-500">*</span>
+            </label>
+            <input id="vhv-patient-name" type="text" required placeholder="เช่น นางสาว สมหญิง ใจดี"
+              class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 focus:border-medical-500 focus:ring-2 focus:ring-medical-200 outline-none" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="vhv-phone" class="block text-base font-semibold text-slate-700 mb-1.5">
+                เบอร์โทรศัพท์ติดต่อ <span class="text-red-500">*</span>
+              </label>
+              <input id="vhv-phone" type="tel" required placeholder="08X-XXX-XXXX"
+                class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 focus:border-medical-500 focus:ring-2 focus:ring-medical-200 outline-none" />
+            </div>
+            <div>
+              <label for="vhv-village" class="block text-base font-semibold text-slate-700 mb-1.5">
+                หมู่บ้าน / ชุมชน <span class="text-red-500">*</span>
+              </label>
+              <input id="vhv-village" type="text" required placeholder="เช่น บ้านโนนศิลา หมู่ 1"
+                class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 focus:border-medical-500 focus:ring-2 focus:ring-medical-200 outline-none" />
+            </div>
+          </div>
+
+          <!-- LMP & Real-time Calculation -->
+          <div class="bg-medical-50 border border-medical-200 rounded-2xl p-4 space-y-3">
+            <label for="vhv-lmp" class="block text-base font-bold text-medical-800">
+              วันแรกของประจำเดือนครั้งสุดท้าย (LMP) <span class="text-red-500">*</span>
+            </label>
+            <input id="vhv-lmp" type="date" required
+              class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-medical-300 bg-white focus:border-medical-500 focus:ring-2 focus:ring-medical-200 outline-none" />
+
+            <div id="vhv-ga-preview" class="hidden grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div class="bg-white rounded-xl p-3 border border-medical-100">
+                <span class="text-xs text-slate-500 block">อายุครรภ์ปัจจุบัน (GA)</span>
+                <strong id="vhv-ga-text" class="text-xl font-display text-medical-700">-</strong>
+              </div>
+              <div class="bg-white rounded-xl p-3 border border-medical-100">
+                <span class="text-xs text-slate-500 block">ครบกำหนดฝากครรภ์ก่อน 12 สัปดาห์</span>
+                <strong id="vhv-deadline-text" class="text-lg font-display text-amber-600">-</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- แบบคัดกรองความเสี่ยง 5 ข้อ -->
+          <div class="space-y-2.5">
+            <p class="text-base font-bold text-slate-800">แบบคัดกรองความเสี่ยงเบื้องต้น (เลือกได้มากกว่า 1 ข้อ)</p>
+            <div class="space-y-2">
+              <label class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer min-h-[48px]">
+                <input type="checkbox" name="vhv-risk" value="อายุน้อยกว่า 17 ปี หรือมากกว่า 35 ปี" class="w-6 h-6 accent-medical-600 shrink-0" />
+                <span class="text-base text-slate-700">1. อายุน้อยกว่า 17 ปี หรือ มากกว่า 35 ปี</span>
+              </label>
+              <label class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer min-h-[48px]">
+                <input type="checkbox" name="vhv-risk" value="มีโรคประจำตัว (เบาหวาน/ความดัน/หัวใจ/ไทรอยด์)" class="w-6 h-6 accent-medical-600 shrink-0" />
+                <span class="text-base text-slate-700">2. มีโรคประจำตัว (เช่น เบาหวาน, ความดันสูง, โรคหัวใจ)</span>
+              </label>
+              <label class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer min-h-[48px]">
+                <input type="checkbox" name="vhv-risk" value="เคยมีประวัติแท้งบุตรหรือคลอดก่อนกำหนด" class="w-6 h-6 accent-medical-600 shrink-0" />
+                <span class="text-base text-slate-700">3. เคยมีประวัติแท้งบุตร หรือ คลอดก่อนกำหนด</span>
+              </label>
+              <label class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer min-h-[48px]">
+                <input type="checkbox" name="vhv-risk" value="มีเลือดออกทางช่องคลอดหรือปวดท้องน้อยรุนแรง" class="w-6 h-6 accent-medical-600 shrink-0" />
+                <span class="text-base text-slate-700">4. มีเลือดออกทางช่องคลอด หรือ ปวดท้องน้อยรุนแรง</span>
+              </label>
+              <label class="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer min-h-[48px]">
+                <input type="checkbox" name="vhv-risk" value="มีประวัติใช้สารเสพติด/สูบบุหรี่/ดื่มสุรา" class="w-6 h-6 accent-medical-600 shrink-0" />
+                <span class="text-base text-slate-700">5. มีประวัติใช้สารเสพติด สูบบุหรี่ หรือ ดื่มเครื่องดื่มแอลกอฮอล์</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- บังคับยืนยันความยินยอมด้วยวาจา -->
+          <label class="flex items-start gap-3 p-4 rounded-xl border-2 border-softgreen-500 bg-softgreen-50 cursor-pointer min-h-[54px]">
+            <input id="vhv-verbal-consent" type="checkbox" required class="mt-1 w-6 h-6 accent-softgreen-600 shrink-0" />
+            <span class="text-base font-semibold text-slate-800">
+              ยืนยันว่า <span class="text-softgreen-600 underline">"ได้รับความยินยอมด้วยวาจาจากหญิงตั้งครรภ์แล้ว"</span> เพื่อส่งต่อข้อมูลให้โรงพยาบาลโนนศิลา <span class="text-red-500">*</span>
+            </span>
+          </label>
+        </div>
+
+        <button type="submit"
+          class="w-full min-h-[54px] rounded-xl bg-gradient-to-r from-medical-600 to-softgreen-600 hover:from-medical-700 hover:to-softgreen-600 text-white font-display font-bold text-lg shadow-md transition">
+          💾 บันทึกและส่งต่อข้อมูลคัดกรอง
+        </button>
+      </form>
+
+      <!-- Tab 2: รายชื่อเคสในความดูแล (Masked) -->
+      <div id="vhv-list-panel" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display text-lg font-bold text-medical-800">รายชื่อเคสในความดูแลของท่าน</h2>
+            <p class="text-xs sm:text-sm text-slate-500">แสดงเฉพาะชื่อย่อและสถานะเพื่อคุ้มครองข้อมูลส่วนบุคคล (PDPA)</p>
+          </div>
+          <button id="vhv-refresh-btn" type="button"
+            class="min-h-[44px] px-4 rounded-xl bg-medical-50 text-medical-700 font-semibold border border-medical-200 hover:bg-medical-100 shrink-0">
+            🔄 รีเฟรช
+          </button>
+        </div>
+        <div id="vhv-cases-container" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ########## VIEW B: โมดูลสำหรับหญิงตั้งครรภ์ (role=pregnant) ########## -->
+    <section id="view-pregnant" class="hidden space-y-5">
+      <!-- แท็บสลับระหว่าง บริการฝากครรภ์ กับ บทเรียนความรู้ -->
+      <div class="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl shadow-sm border border-medical-100">
+        <button type="button" data-preg-tab="service"
+          class="preg-tab-btn min-h-[48px] rounded-xl font-display font-semibold text-sm sm:text-base bg-medical-600 text-white shadow-sm transition">
+          📅 จองคิว &amp; คำนวณครรภ์
+        </button>
+        <button type="button" data-preg-tab="learn"
+          class="preg-tab-btn min-h-[48px] rounded-xl font-display font-semibold text-sm sm:text-base text-slate-600 hover:bg-medical-50 transition">
+          📚 บทเรียน &amp; แบบทดสอบ
+        </button>
+      </div>
+
+      <!-- Panel 1: บริการฝากครรภ์ (เดิม) -->
+      <div id="preg-service-panel" class="space-y-5">
+      <!-- เชื่อมต่อบัญชี LINE กับทะเบียน ANC เดิม เพื่อรับแจ้งเตือนวันนัดอัตโนมัติ -->
+      <form id="preg-link-form" class="bg-gradient-to-br from-medical-50 to-softgreen-50 rounded-2xl shadow-sm border border-medical-200 p-5 space-y-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-white border border-medical-200 text-2xl flex items-center justify-center shrink-0">🔔</div>
+          <div>
+            <h2 class="font-display text-lg font-bold text-medical-800">สมุดฝากครรภ์ดิจิทัล &amp; แจ้งเตือนวันนัด</h2>
+            <p class="text-xs sm:text-sm text-slate-600">เชื่อมข้อมูลด้วยเลข HN หรือชื่อ-สกุลเต็ม พร้อมยืนยันตัวตน 2 ชั้น (อายุ หรือ เลขท้าย 4 ตัวเบอร์โทร) เพื่อความปลอดภัย PDPA</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="preg-link-query" type="text" required placeholder="เลข HN หรือ ชื่อ-สกุลเต็ม (ตามสมุดฝากครรภ์)"
+            class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-medical-300 bg-white focus:border-medical-500 outline-none" />
+          <input id="preg-link-verify" type="text" inputmode="numeric" required placeholder="ยืนยันตัวตน: อายุ (ปี) หรือ เลขท้าย 4 ตัวเบอร์โทร"
+            class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-medical-300 bg-white focus:border-medical-500 outline-none" />
+        </div>
+        <button type="submit"
+          class="w-full sm:w-auto min-h-[48px] px-5 rounded-xl bg-medical-700 hover:bg-medical-800 text-white font-display font-bold shrink-0 transition">
+          🔗 เชื่อมต่อ / ดูสมุดฝากครรภ์
+        </button>
+        <div id="preg-link-result" class="hidden bg-white rounded-xl p-3 border border-softgreen-200 text-sm text-slate-700"></div>
+      </form>
+
+      <!-- สมุดฝากครรภ์ดิจิทัล (แสดงความคืบหน้า นัดครั้งถัดไป และประวัติรับบริการรายครั้ง) -->
+      <div id="preg-anc-journey-box" class="hidden bg-white rounded-2xl shadow-sm border-2 border-medical-200 p-4 sm:p-5 space-y-4"></div>
+
+      <!-- เครื่องมือคำนวณอายุครรภ์ด้วยตนเอง -->
+      <div class="bg-white rounded-2xl shadow-sm border border-medical-100 p-5 space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-medical-100 text-2xl flex items-center justify-center shrink-0">🤰</div>
+          <div>
+            <h2 class="font-display text-xl font-bold text-medical-800">คำนวณอายุครรภ์ด้วยตนเอง</h2>
+            <p class="text-sm text-slate-500">ทราบอายุครรภ์และคำแนะนำดูแลลูกน้อยรายสัปดาห์</p>
+          </div>
+        </div>
+
+        <div>
+          <label for="preg-lmp" class="block text-base font-semibold text-slate-700 mb-1.5">
+            เลือกวันแรกของประจำเดือนครั้งสุดท้าย (LMP)
+          </label>
+          <input id="preg-lmp" type="date"
+            class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 focus:border-medical-500 focus:ring-2 focus:ring-medical-200 outline-none" />
+        </div>
+
+        <div id="preg-result-box" class="hidden space-y-3 pt-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="bg-medical-50 border border-medical-200 rounded-xl p-3.5 text-center">
+              <span class="text-xs text-slate-600 block">อายุครรภ์ปัจจุบัน</span>
+              <strong id="preg-ga-text" class="font-display text-xl text-medical-700">-</strong>
+            </div>
+            <div class="bg-softgreen-50 border border-softgreen-200 rounded-xl p-3.5 text-center">
+              <span class="text-xs text-slate-600 block">ควรฝากครรภ์ก่อนวันที่</span>
+              <strong id="preg-deadline-text" class="font-display text-lg text-softgreen-600">-</strong>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-center">
+              <span class="text-xs text-slate-600 block">กำหนดคลอดโดยประมาณ (EDC)</span>
+              <strong id="preg-edc-text" class="font-display text-lg text-slate-700">-</strong>
+            </div>
+          </div>
+
+          <div class="bg-gradient-to-br from-medical-50 to-softgreen-50 border border-medical-200 rounded-xl p-4">
+            <h3 class="font-display font-bold text-medical-800 text-base mb-1">💡 คำแนะนำสำหรับคุณแม่ในสัปดาห์นี้</h3>
+            <p id="preg-weekly-advice" class="text-base text-slate-700 leading-relaxed">-</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ปุ่มจองคิวฝากครรภ์ด่วน (Fast Track ANC) -->
+      <form id="preg-fasttrack-form" class="bg-white rounded-2xl shadow-sm border border-medical-100 p-5 space-y-4">
+        <div class="border-b border-slate-100 pb-3">
+          <h2 class="font-display text-xl font-bold text-softgreen-600">⚡ จองคิวฝากครรภ์ด่วน (Fast Track ANC)</h2>
+          <p class="text-sm text-slate-500">ลดเวลารอคอย เพื่อรับการฝากครรภ์คุณภาพก่อน 12 สัปดาห์</p>
+        </div>
+
+        <!-- ค้นหาด้วยเลข HN พร้อมยืนยันตัวตน 2 ชั้น (PDPA/EC) -->
+        <div class="bg-medical-50 border border-medical-200 rounded-xl p-3.5 space-y-2.5">
+          <div>
+            <label for="preg-hn-lookup" class="block text-sm font-bold text-medical-800">
+              🔐 มีเลข HN แล้ว? ยืนยันตัวตน 2 ชั้นเพื่อดึงข้อมูลอัตโนมัติ
+            </label>
+            <p class="text-xs text-slate-600 mt-0.5">กรอกเลข HN คู่กับเลขท้าย 4 ตัวเบอร์โทร หรือ อายุ (ปี) ตามทะเบียน</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="preg-hn-lookup" type="text" placeholder="เลข HN เช่น 670000476"
+              class="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-medical-300 bg-white focus:border-medical-500 outline-none" />
+            <input id="preg-hn-verify" type="text" inputmode="numeric" placeholder="เลขท้าย 4 ตัวเบอร์โทร หรือ อายุ (ปี)"
+              class="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-medical-300 bg-white focus:border-medical-500 outline-none" />
+          </div>
+          <button id="preg-hn-btn" type="button"
+            class="w-full sm:w-auto min-h-[46px] px-5 rounded-xl bg-medical-700 hover:bg-medical-800 text-white font-display font-bold transition">
+            🔍 ยืนยันและดึงข้อมูล
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="preg-name" class="block text-base font-semibold text-slate-700 mb-1.5">ชื่อ-สกุล <span class="text-red-500">*</span></label>
+            <input id="preg-name" type="text" required placeholder="ระบุชื่อ-สกุลของคุณแม่"
+              class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 focus:border-medical-500 outline-none" />
+          </div>
+          <div>
+            <label for="preg-phone" class="block text-base font-semibold text-slate-700 mb-1.5">เบอร์โทรศัพท์ <span class="text-red-500">*</span></label>
+            <input id="preg-phone" type="tel" required placeholder="08X-XXX-XXXX"
+              class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 focus:border-medical-500 outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="preg-place" class="block text-base font-semibold text-slate-700 mb-1.5">สถานที่ที่สะดวกเข้ารับบริการ <span class="text-red-500">*</span></label>
+            <select id="preg-place" required
+              class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-medical-500 outline-none">
+              <option value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา">คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา (เปิดทุกวันศุกร์)</option>
+              <option value="รพ.สต. โนนศิลา">รพ.สต. โนนศิลา</option>
+              <option value="รพ.สต. บ้านหัน">รพ.สต. บ้านหัน</option>
+              <option value="รพ.สต. หนองปลาหมอ">รพ.สต. หนองปลาหมอ</option>
+              <option value="รพ.สต. เปือยใหญ่">รพ.สต. เปือยใหญ่</option>
+              <option value="รพ.สต. โนนแดง">รพ.สต. โนนแดง</option>
+            </select>
+            <p id="preg-friday-note" class="text-xs text-medical-700 font-medium mt-1.5">
+              📌 คลินิกฝากครรภ์ รพ.โนนศิลา เปิดให้บริการสัปดาห์ละ 1 วัน (ทุกวันศุกร์)
+            </p>
+          </div>
+          <div>
+            <label for="preg-friday-select" class="block text-base font-semibold text-slate-700 mb-1.5">วันที่สะดวกเข้ารับบริการ <span class="text-red-500">*</span></label>
+            <select id="preg-friday-select" required
+              class="w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-medical-300 bg-white focus:border-medical-500 outline-none">
+            </select>
+            <input id="preg-appt-date" type="date"
+              class="hidden w-full min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 focus:border-medical-500 outline-none" />
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full min-h-[54px] rounded-xl bg-gradient-to-r from-softgreen-600 to-medical-600 hover:opacity-95 text-white font-display font-bold text-lg shadow-md transition">
+          📅 ยืนยันจองคิวฝากครรภ์ด่วน (Fast Track)
+        </button>
+      </form>
+
+      <!-- การ์ดประเมินความพึงพอใจการรับบริการ -->
+      <div class="bg-gradient-to-br from-medical-50 to-white rounded-2xl shadow-sm border border-medical-200 p-5 space-y-3 text-center">
+        <div class="text-2xl tracking-widest">⭐⭐⭐⭐⭐</div>
+        <h2 class="font-display text-lg font-bold text-medical-800">ประเมินความพึงพอใจในการรับบริการ</h2>
+        <p class="text-sm text-slate-600 leading-relaxed">
+          เสียงสะท้อนของคุณแม่ช่วยให้คลินิกฝากครรภ์ รพ.โนนศิลา พัฒนาการดูแลให้ดียิ่งขึ้น ใช้เวลาเพียง 1 นาทีค่ะ
+        </p>
+        <a href="https://script.google.com/macros/s/AKfycbzv0kgbHmJfwjN15HSSozY3cEiffhOKPngscCizrtoA29gTesx3nBJS6sL27OtpBL5Q/exec?role=patient"
+          target="_blank" rel="noopener noreferrer"
+          class="inline-flex items-center justify-center w-full min-h-[50px] px-5 rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-display font-bold text-base shadow-sm transition">
+          📝 ทำแบบประเมินความพึงพอใจ
+        </a>
+      </div>
+      </div><!-- จบ preg-service-panel -->
+
+      <!-- Panel 2: บทเรียนโรงเรียนพ่อแม่ & แบบทดสอบก่อน-หลังเรียน -->
+      <div id="preg-learn-panel" class="hidden space-y-5">
+        <div class="bg-gradient-to-r from-medical-700 to-softgreen-600 text-white rounded-2xl p-5 shadow-md space-y-2">
+          <span class="inline-block text-xs bg-white/20 px-2.5 py-1 rounded-full font-semibold">หลักสูตรที่ 1 • กรมอนามัย</span>
+          <h2 class="font-display text-xl font-bold leading-snug">โรงเรียน พ่อ แม่ เพื่อลูกรัก</h2>
+          <p class="text-sm text-medical-50">“สุขภาพดี สมองดี อารมณ์ดี มีความสุข” — สรุป 6 บทเรียน พร้อมแบบทดสอบก่อนเรียนและหลังเรียน (8 ข้อ)</p>
+        </div>
+
+        <!-- Stepper 3 ขั้นตอน -->
+        <div class="grid grid-cols-3 gap-2 bg-white p-2 rounded-2xl border border-medical-100 shadow-sm text-center">
+          <button type="button" data-learn-step="pre" class="learn-step-btn min-h-[44px] rounded-xl text-xs sm:text-sm font-display font-bold bg-medical-600 text-white transition">
+            1. ก่อนเรียน
+          </button>
+          <button type="button" data-learn-step="lessons" class="learn-step-btn min-h-[44px] rounded-xl text-xs sm:text-sm font-display font-semibold text-slate-600 hover:bg-medical-50 transition">
+            2. อ่านบทเรียน (6 บท)
+          </button>
+          <button type="button" data-learn-step="post" class="learn-step-btn min-h-[44px] rounded-xl text-xs sm:text-sm font-display font-semibold text-slate-600 hover:bg-medical-50 transition">
+            3. หลังเรียน
+          </button>
+        </div>
+
+        <!-- พื้นที่แสดงเนื้อหาบทเรียน / ข้อสอบ -->
+        <div id="learn-content-area" class="space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- ########## VIEW C: โมดูลสำหรับพยาบาลคลินิก ANC (role=nurse) ########## -->
+    <section id="view-nurse" class="hidden space-y-5">
+      <!-- Summary KPI Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm">
+          <span class="text-xs text-slate-500 block">เคสทั้งหมด</span>
+          <strong id="kpi-total" class="font-display text-2xl text-slate-800">0</strong>
+        </div>
+        <div class="bg-red-50 rounded-2xl p-4 border border-red-200 shadow-sm">
+          <span class="text-xs text-red-700 block font-semibold">เร่งด่วน (สีแดง)</span>
+          <strong id="kpi-red" class="font-display text-2xl text-red-600">0</strong>
+        </div>
+        <div class="bg-softgreen-50 rounded-2xl p-4 border border-softgreen-200 shadow-sm">
+          <span class="text-xs text-softgreen-600 block font-semibold">ฝากครรภ์ &lt; 12 สัปดาห์</span>
+          <strong id="kpi-success" class="font-display text-2xl text-softgreen-600">0</strong>
+        </div>
+        <div class="bg-medical-50 rounded-2xl p-4 border border-medical-200 shadow-sm">
+          <span class="text-xs text-medical-700 block font-semibold">อัตราสำเร็จ (%)</span>
+          <strong id="kpi-rate" class="font-display text-2xl text-medical-700">0%</strong>
+        </div>
+      </div>
+
+      <!-- Filter, Refresh & Research Export -->
+      <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-sm font-semibold text-slate-600">ตัวกรอง:</span>
+          <select id="nurse-filter" class="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-base">
+            <option value="ALL">แสดงทุกเคส</option>
+            <option value="RED">🔴 เฉพาะเคสเร่งด่วน (10-12+ สัปดาห์ / เสี่ยงสูง)</option>
+            <option value="PENDING">⏳ ยังไม่ได้ฝากครรภ์</option>
+            <option value="DONE">✅ ฝากครรภ์แล้ว</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="nurse-export-btn" type="button"
+            class="min-h-[44px] px-4 rounded-xl bg-softgreen-600 text-white font-semibold hover:opacity-95 transition">
+            📊 Export รายงานวิจัย (CSV)
+          </button>
+          <button id="nurse-refresh-btn" type="button"
+            class="min-h-[44px] px-4 rounded-xl bg-medical-600 text-white font-semibold hover:bg-medical-700 transition">
+            🔄 อัปเดต Dashboard
+          </button>
+        </div>
+      </div>
+
+      <!-- สรุปสถิติแยกตามหมู่บ้าน / พื้นที่ -->
+      <div id="nurse-village-summary" class="hidden bg-white rounded-2xl p-4 border border-medical-100 shadow-sm space-y-2">
+        <h3 class="font-display font-bold text-base text-medical-800">📍 สรุปความครอบคลุมแยกตามหมู่บ้าน / สถานที่</h3>
+        <div id="nurse-village-table" class="overflow-x-auto"></div>
+      </div>
+
+      <!-- Case Cards List -->
+      <div id="nurse-cases-container" class="space-y-3"></div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 4. Modal ยืนยันการรับฝากครรภ์ (Nurse) ==================== -->
+  <div id="confirm-anc-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <form id="confirm-anc-form" class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-medical-100">
+      <div class="bg-medical-700 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="font-display font-bold text-lg">ยืนยันการรับฝากครรภ์ (1st ANC)</h3>
+        <button type="button" id="close-anc-modal" class="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <input type="hidden" id="modal-case-id" />
+        <div class="bg-medical-50 rounded-xl p-3 border border-medical-100">
+          <p class="text-xs text-slate-500">รหัสเคส / ชื่อหญิงตั้งครรภ์</p>
+          <p id="modal-patient-label" class="font-bold text-base text-medical-800">-</p>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="modal-ga-weeks" class="block text-sm font-semibold text-slate-700 mb-1">อายุครรภ์จริง (สัปดาห์) <span class="text-red-500">*</span></label>
+            <input id="modal-ga-weeks" type="number" min="1" max="42" required
+              class="w-full min-h-[48px] px-3 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+          </div>
+          <div>
+            <label for="modal-ga-days" class="block text-sm font-semibold text-slate-700 mb-1">เศษวัน (0-6 วัน)</label>
+            <input id="modal-ga-days" type="number" min="0" max="6" value="0" required
+              class="w-full min-h-[48px] px-3 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+          </div>
+        </div>
+        <p class="text-xs text-slate-500">
+          * ระบบจะประเมินผลวิจัยอัตโนมัติ: น้อยกว่า 12 สัปดาห์ = <strong>ฝากครรภ์สำเร็จ &lt; 12 สัปดาห์</strong>
+        </p>
+      </div>
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex gap-2">
+        <button type="button" id="cancel-anc-modal" class="flex-1 min-h-[48px] rounded-xl border border-slate-300 text-slate-700 font-semibold">ยกเลิก</button>
+        <button type="submit" class="flex-1 min-h-[48px] rounded-xl bg-softgreen-600 text-white font-display font-bold">บันทึกผล ANC</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ==================== 5. Loading & Toast ==================== -->
+  <div id="loading-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center">
+    <div class="bg-white px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3">
+      <div class="w-6 h-6 border-4 border-medical-600 border-t-transparent rounded-full animate-spin"></div>
+      <span class="font-display font-semibold text-slate-700">กำลังดำเนินการ...</span>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] px-4 py-3 rounded-xl shadow-lg text-white font-medium text-center text-base transition"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
