@@ -2347,7 +2347,12 @@ async function loadRegDashboardStats() {
       });
     }
 
-    if (!res || res.status !== 'ok') return;
+    if (!res || res.status !== 'ok') {
+      if (res && res.message && String(res.message).includes('Unknown action')) {
+        showToast('กรุณาอัปเดตโค้ด Code.gs และ Deploy ทับเดิมใน Google Apps Script ก่อนครับ', 'error');
+      }
+      return;
+    }
 
     syncRegYearSelectOptions('reg-filter-fiscal', res.availableFiscalYears);
     syncRegYearSelectOptions('reg-filter-calendar', res.availableCalendarYears);
@@ -2545,7 +2550,12 @@ async function loadRegPatients() {
       });
     }
 
-    if (!res || res.status !== 'ok') return;
+    if (!res || res.status !== 'ok') {
+      if (res && res.message && String(res.message).includes('Unknown action')) {
+        showToast('กรุณาอัปเดตโค้ด Code.gs และ Deploy ทับเดิมใน Google Apps Script ก่อนครับ', 'error');
+      }
+      return;
+    }
     STATE.regPatients = res.patients || [];
     renderRegTodayVisits();
     renderRegUpcomingAppointments();
