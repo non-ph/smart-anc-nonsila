@@ -1174,6 +1174,16 @@ async function handleConfirmFirstAnc(e) {
 // ----------------------------------------------------------------------------
 // 6. CLINICAL CALCULATION & UTILITIES
 // ----------------------------------------------------------------------------
+function toISODate(val) {
+  if (!val) return '';
+  const d = val instanceof Date ? val : parseFlexibleDate(val);
+  if (!d || isNaN(d.getTime())) return '';
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 function parseFlexibleDate(val) {
   if (!val) return null;
   if (val instanceof Date && !isNaN(val.getTime())) {
