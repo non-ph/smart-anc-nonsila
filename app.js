@@ -2349,9 +2349,8 @@ async function loadRegDashboardStats() {
     }
 
     if (!res || res.status !== 'ok') {
-      if (res && res.message && String(res.message).includes('Unknown action')) {
-        showToast('กรุณาอัปเดตโค้ด Code.gs และ Deploy ทับเดิมใน Google Apps Script ก่อนครับ', 'error');
-      }
+      const msg = (res && res.message) ? res.message : 'ไม่สามารถโหลดสถิติแดชบอร์ดได้';
+      showToast(msg, 'error');
       return;
     }
 
@@ -2569,8 +2568,11 @@ async function loadRegPatients(forceRefresh = false) {
     }
 
     if (!res || res.status !== 'ok') {
-      if (res && res.message && String(res.message).includes('Unknown action')) {
-        showToast('กรุณาอัปเดตโค้ด Code.gs และ Deploy ทับเดิมใน Google Apps Script ก่อนครับ', 'error');
+      const msg = (res && res.message) ? res.message : 'ไม่สามารถโหลดข้อมูลทะเบียนได้';
+      showToast(msg, 'error');
+      const tbody = document.getElementById('reg-table-body');
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 px-4 text-rose-600 font-semibold">⚠️ ${escapeHtml(msg)}</td></tr>`;
       }
       return;
     }
@@ -2756,7 +2758,18 @@ function renderRegTable() {
   if (countEl) countEl.textContent = `${STATE.regFiltered.length} รายการ`;
 
   if (STATE.regFiltered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400">ไม่พบรายชื่อตามเงื่อนไขที่เลือก</td></tr>`;
+    const totalAll = STATE.regPatients.length;
+    if (totalAll > 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 px-4 space-y-2">
+        <p class="text-sm text-slate-500">ไม่พบรายชื่อในช่วงเวลาที่กรองอยู่ (มีทั้งหมด <strong>${totalAll}</strong> รายในทะเบียน)</p>
+        <button type="button" onclick="resetRegFilters()"
+          class="min-h-[40px] px-4 rounded-xl bg-medical-600 hover:bg-medical-700 text-white text-xs sm:text-sm font-bold shadow-xs">
+          🔓 แสดงทะเบียนทั้งหมด (${totalAll} ราย)
+        </button>
+      </td></tr>`;
+    } else {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400">ไม่พบรายชื่อในทะเบียน</td></tr>`;
+    }
     return;
   }
 
