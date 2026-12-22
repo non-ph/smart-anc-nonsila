@@ -24,10 +24,18 @@ const STATE = {
   isDemoMode: false,
   pdpaAccepted: false,
   nursePin: '',
-  nurseCasesCache: []
+  nurseAuthorized: false,
+  nurseTab: 'dashboard', // 'dashboard' | 'registry' | 'proactive'
+  nurseCasesCache: [],
+  regPatients: [],
+  regFiltered: [],
+  regQuickFilter: 'ALL',
+  regCurrentPatient: null,
+  regLoaded: false
 };
 
 let toastTimer = null;
+let regMonthlyChartInstance = null;
 
 // ----------------------------------------------------------------------------
 // 2. INITIALIZATION & LIFF SETUP
@@ -226,6 +234,9 @@ function bindEvents() {
   document.getElementById('close-anc-modal').addEventListener('click', closeAncModal);
   document.getElementById('cancel-anc-modal').addEventListener('click', closeAncModal);
   document.getElementById('confirm-anc-form').addEventListener('submit', handleConfirmFirstAnc);
+
+  // Unified Nurse 3-Tab & ANC 8-Visit Registry Events
+  bindNurseUnifiedEvents();
 }
 
 // ----------------------------------------------------------------------------
@@ -252,6 +263,17 @@ function switchRoleView(role) {
   document.getElementById('view-vhv').classList.toggle('hidden', role !== 'vhv');
   document.getElementById('view-pregnant').classList.toggle('hidden', role !== 'pregnant');
   document.getElementById('view-nurse').classList.toggle('hidden', role !== 'nurse');
+
+  // ขยายความกว้างหน้าจอให้เหมาะกับตารางและแดชบอร์ดพยาบาลบน Desktop
+  const mainContainer = document.getElementById('main-container');
+  if (mainContainer) {
+    mainContainer.classList.toggle('max-w-5xl', role === 'nurse');
+    mainContainer.classList.toggle('max-w-3xl', role !== 'nurse');
+  }
+  const fabBtn = document.getElementById('reg-fab-add');
+  if (fabBtn) {
+    fabBtn.classList.toggle('hidden', !(role === 'nurse' && STATE.nurseAuthorized));
+  }
 
   // โหลดข้อมูลเฉพาะเมื่อผู้ใช้ยินยอม PDPA แล้วเท่านั้น
   if (!STATE.pdpaAccepted) return;
@@ -723,17 +745,43 @@ async function loadNurseCases() {
     });
 
     if (res.status === 'unauthorized') {
+      STATE.nurseAuthorized = false;
       STATE.nurseCasesCache = [];
       updateNurseKPIs([]);
       document.getElementById('nurse-village-summary').classList.add('hidden');
+      const authWrap = document.getElementById('nurse-authorized-content');
+      const gateWrap = document.getElementById('nurse-gate-container');
+      const fabBtn = document.getElementById('reg-fab-add');
+      if (authWrap) authWrap.classList.add('hidden');
+      if (gateWrap) gateWrap.classList.remove('hidden');
+      if (fabBtn) fabBtn.classList.add('hidden');
       renderNurseAccessGate(res.accessStatus || 'NOT_REGISTERED', res.message);
       return false;
     }
+
+    STATE.nurseAuthorized = true;
+    const authWrap = document.getElementById('nurse-authorized-content');
+    const gateWrap = document.getElementById('nurse-gate-container');
+    const fabBtn = document.getElementById('reg-fab-add');
+    if (gateWrap) {
+      gateWrap.classList.add('hidden');
+      gateWrap.innerHTML = '';
+    }
+    if (authWrap) authWrap.classList.remove('hidden');
+    if (fabBtn && STATE.role === 'nurse') fabBtn.classList.remove('hidden');
 
     STATE.nurseCasesCache = res.cases || [];
     updateNurseKPIs(STATE.nurseCasesCache);
     renderVillageSummary(STATE.nurseCasesCache);
     renderNurseCases();
+
+    // โหลดแดชบอร์ดและทะเบียน ANC 8 ครั้งแบบขนานเมื่อผ่านสิทธิ์พยาบาลแล้ว
+    if (!STATE.regLoaded) {
+      STATE.regLoaded = true;
+      Promise.all([loadRegDashboardStats(), loadRegPatients()]).catch(err => {
+        console.warn('Unified registry initial load warning:', err);
+      });
+    }
     return true;
   } catch (err) {
     showToast(err.message, 'error');
@@ -743,7 +791,7 @@ async function loadNurseCases() {
   }
 }
 function renderNurseAccessGate(accessStatus, message) {
-  const container = document.getElementById('nurse-cases-container');
+  const container = document.getElementById('nurse-gate-container') || document.getElementById('nurse-cases-container');
   const pinBoxHtml = `
     <form id="nurse-pin-form" class="bg-medical-50 border border-medical-200 rounded-2xl p-4 space-y-3 text-left">
       <label for="nurse-pin-input" class="block text-sm font-bold text-medical-800">
@@ -1053,10 +1101,16 @@ function renderNurseCases() {
         ${c.gaAt1stANC ? `<p class="text-sm text-softgreen-600 font-semibold">✅ บันทึก GA at 1st ANC: ${escapeHtml(c.gaAt1stANC)}</p>` : ''}
 
         ${!isCompleted && !isFromRegistry ? `
-          <button type="button" onclick="openAncModalByIndex(${cacheIdx})"
-            class="w-full min-h-[46px] rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-display font-semibold transition">
-            🩺 ยืนยันการรับฝากครรภ์ &amp; บันทึก GA จริง
-          </button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button type="button" onclick="openAncModalByIndex(${cacheIdx})"
+              class="w-full min-h-[46px] px-3 rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-display font-semibold text-sm transition">
+              🩺 ยืนยัน 1st ANC &amp; บันทึก GA จริง
+            </button>
+            <button type="button" onclick="transferProactiveCaseToRegistry(${cacheIdx})"
+              class="w-full min-h-[46px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-display font-semibold text-sm transition">
+              ✨ รับเข้าทะเบียน ANC 8 ครั้ง
+            </button>
+          </div>
         ` : ''}
         ${!isCompleted && isFromRegistry ? `
           <p class="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
@@ -1973,4 +2027,1229 @@ async function handleQuizSubmit(e, mode) {
   `;
   window.scrollTo({ top: 0, behavior: 'smooth' });
   showToast(`บันทึกคะแนนหลังเรียน ${score}/${questions.length} สำเร็จ!`, 'success');
+}
+
+
+// ============================================================================
+// 11. UNIFIED NURSE MODULE: แดชบอร์ดภาพรวม & ทะเบียน ANC คุณภาพ 8 ครั้ง
+// ============================================================================
+
+const REG_THAI_MONTHS = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+const REG_ANC_CONFIG = [
+  {
+    idx: 1,
+    title: 'ครั้งที่ 1 (≤ 12 สัปดาห์)',
+    shortTitle: '≤ 12 สัปดาห์',
+    nextWeeks: 4,
+    chips: ['Lab 1', 'U/S', 'Td', 'ยาบำรุง', 'โรงเรียนพ่อแม่', 'ตรวจฟัน', 'ซักประวัติเสี่ยง']
+  },
+  {
+    idx: 2,
+    title: 'ครั้งที่ 2 (13 – 20 สัปดาห์)',
+    shortTitle: '13 – 20 สัปดาห์',
+    nextWeeks: 6,
+    chips: ['ฟังผล Lab 1', 'U/S 18-20 wk', 'Td', 'ยาบำรุง', 'ตรวจครรภ์/FHS', 'ตรวจฟัน']
+  },
+  {
+    idx: 3,
+    title: 'ครั้งที่ 3 (21 – 26 สัปดาห์)',
+    shortTitle: '21 – 26 สัปดาห์',
+    nextWeeks: 4,
+    chips: ['50g GCT / คัดกรองเบาหวาน', 'ยาบำรุง', 'ตรวจครรภ์/FHS', 'นับลูกดิ้น']
+  },
+  {
+    idx: 4,
+    title: 'ครั้งที่ 4 (27 – 30 สัปดาห์)',
+    shortTitle: '27 – 30 สัปดาห์',
+    nextWeeks: 4,
+    chips: ['Lab 2 (Hct/VDRL/HIV)', 'Tdap/Influenza', 'ยาบำรุง', 'ตรวจครรภ์/FHS', 'โรงเรียนพ่อแม่']
+  },
+  {
+    idx: 5,
+    title: 'ครั้งที่ 5 (31 – 34 สัปดาห์)',
+    shortTitle: '31 – 34 สัปดาห์',
+    nextWeeks: 2,
+    chips: ['ฟังผล Lab 2', 'ตรวจครรภ์/FHS', 'ยาบำรุง', 'นับลูกดิ้น', 'เตรียมคลอด']
+  },
+  {
+    idx: 6,
+    title: 'ครั้งที่ 6 (35 – 36 สัปดาห์)',
+    shortTitle: '35 – 36 สัปดาห์',
+    nextWeeks: 2,
+    chips: ['ตรวจครรภ์/ท่าเด็ก', 'ยาบำรุง', 'อาการเจ็บครรภ์จริง', 'วางแผนคุมกำเนิด']
+  },
+  {
+    idx: 7,
+    title: 'ครั้งที่ 7 (37 – 38 สัปดาห์)',
+    shortTitle: '37 – 38 สัปดาห์',
+    nextWeeks: 2,
+    chips: ['ประเมินครบกำหนด 37 wk', 'ตรวจครรภ์/FHS', 'ยาบำรุง', 'เตรียมตัวคลอด/เลี้ยงลูกด้วยนมแม่']
+  },
+  {
+    idx: 8,
+    title: 'ครั้งที่ 8 (39 – 40 สัปดาห์)',
+    shortTitle: '39 – 40 สัปดาห์',
+    nextWeeks: 1,
+    chips: ['ตรวจครรภ์/FHS', 'ประเมินปากมดลูก/ส่งต่อคลอด', 'นับลูกดิ้นใกล้ชิด']
+  }
+];
+
+function bindNurseUnifiedEvents() {
+  // สลับ 3 แท็บพยาบาล
+  document.querySelectorAll('.nurse-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      switchNurseTab(btn.getAttribute('data-nurse-tab'));
+    });
+  });
+
+  // ตัวกรองแดชบอร์ด
+  const fFiscal = document.getElementById('reg-filter-fiscal');
+  const fCal = document.getElementById('reg-filter-calendar');
+  const fMonth = document.getElementById('reg-filter-month');
+  const btnReset = document.getElementById('reg-reset-filter-btn');
+  const btnPng = document.getElementById('reg-download-png-btn');
+
+  if (fFiscal) fFiscal.addEventListener('change', () => handleRegFilterChange('fiscal'));
+  if (fCal) fCal.addEventListener('change', () => handleRegFilterChange('calendar'));
+  if (fMonth) fMonth.addEventListener('change', () => handleRegFilterChange('month'));
+  if (btnReset) btnReset.addEventListener('click', resetRegFilters);
+  if (btnPng) btnPng.addEventListener('click', downloadRegChartPNG);
+
+  // ค้นหา + กรองด่วน + Export + Refresh ทะเบียน
+  const searchInput = document.getElementById('reg-search-input');
+  const btnCsv = document.getElementById('reg-export-csv-btn');
+  const btnRefresh = document.getElementById('reg-refresh-btn');
+
+  if (searchInput) searchInput.addEventListener('input', filterRegPatients);
+  if (btnCsv) btnCsv.addEventListener('click', exportRegPatientsCSV);
+  if (btnRefresh) {
+    btnRefresh.addEventListener('click', async () => {
+      showLoading(true);
+      try {
+        await Promise.all([loadRegDashboardStats(), loadRegPatients()]);
+        showToast('รีเฟรชข้อมูลทะเบียนเรียบร้อยแล้ว', 'success');
+      } finally {
+        showLoading(false);
+      }
+    });
+  }
+
+  document.querySelectorAll('.reg-qfilter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      STATE.regQuickFilter = btn.getAttribute('data-reg-qfilter') || 'ALL';
+      document.querySelectorAll('.reg-qfilter-btn').forEach(b => {
+        const active = b === btn;
+        b.className = active
+          ? 'reg-qfilter-btn min-h-[38px] px-3 rounded-full text-xs font-bold bg-medical-600 text-white'
+          : 'reg-qfilter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200';
+      });
+      filterRegPatients();
+    });
+  });
+
+  // Modal ค้นหารายเก่า + HN autofill + Risk checkbox + Submit
+  const quickSearch = document.getElementById('reg-quick-search-input');
+  if (quickSearch) {
+    quickSearch.addEventListener('input', handleRegQuickSearch);
+    document.addEventListener('click', (e) => {
+      const box = document.getElementById('reg-quick-search-results');
+      if (box && !quickSearch.contains(e.target) && !box.contains(e.target)) {
+        box.classList.add('hidden');
+      }
+    });
+  }
+
+  const hnInput = document.getElementById('reg-hn');
+  if (hnInput) {
+    hnInput.addEventListener('blur', () => {
+      const rowIdx = document.getElementById('reg-edit-row-index').value;
+      if (rowIdx) return; // กำลังแก้ไขอยู่แล้ว
+      const hnVal = hnInput.value.trim();
+      if (!hnVal) return;
+      const found = STATE.regPatients.find(p => String(p.hn || '').trim() === hnVal);
+      if (found) {
+        selectRegExistingPatient(found.rowIndex);
+        showToast(`พบประวัติเดิม HN ${hnVal} (${found.name}) — สลับเป็นโหมดอัปเดตรายเก่าแล้ว`, 'info');
+      }
+    });
+  }
+
+  const chkRisk = document.getElementById('reg-chk-risk');
+  if (chkRisk) {
+    chkRisk.addEventListener('change', () => {
+      const box = document.getElementById('reg-risk-box');
+      if (box) box.classList.toggle('hidden', !chkRisk.checked);
+    });
+  }
+
+  const regForm = document.getElementById('reg-edit-form');
+  if (regForm) regForm.addEventListener('submit', handleRegFormSubmit);
+
+  // สร้างช่องบันทึก ANC 8 ครั้ง & ตั้งค่าเริ่มต้นเป็นเดือนปัจจุบัน
+  buildRegVisitsUI();
+  initRegDefaultCurrentMonthFilter();
+}
+
+function switchNurseTab(tab) {
+  STATE.nurseTab = tab;
+  document.querySelectorAll('.nurse-tab-btn').forEach(btn => {
+    const active = btn.getAttribute('data-nurse-tab') === tab;
+    btn.className = active
+      ? 'nurse-tab-btn flex-1 min-h-[46px] px-3 rounded-xl font-display font-bold text-xs sm:text-sm bg-medical-600 text-white shadow-sm transition shrink-0'
+      : 'nurse-tab-btn flex-1 min-h-[46px] px-3 rounded-xl font-display font-semibold text-xs sm:text-sm text-slate-600 hover:bg-medical-50 transition shrink-0';
+  });
+
+  const pDash = document.getElementById('nurse-panel-dashboard');
+  const pReg = document.getElementById('nurse-panel-registry');
+  const pPro = document.getElementById('nurse-panel-proactive');
+  if (pDash) pDash.classList.toggle('hidden', tab !== 'dashboard');
+  if (pReg) pReg.classList.toggle('hidden', tab !== 'registry');
+  if (pPro) pPro.classList.toggle('hidden', tab !== 'proactive');
+
+  if (tab === 'dashboard' && regMonthlyChartInstance) {
+    setTimeout(() => regMonthlyChartInstance.resize(), 60);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 11.1 ตัวกรองช่วงเวลา & แดชบอร์ดภาพรวม (TAB 1)
+// ----------------------------------------------------------------------------
+function initRegDefaultCurrentMonthFilter() {
+  const now = new Date();
+  const curMonth = now.getMonth() + 1;
+  const curYearBE = now.getFullYear() + 543;
+  const curFiscalBE = curMonth >= 10 ? curYearBE + 1 : curYearBE;
+
+  const fFiscal = document.getElementById('reg-filter-fiscal');
+  const fCal = document.getElementById('reg-filter-calendar');
+  const fMonth = document.getElementById('reg-filter-month');
+
+  if (fFiscal) {
+    if (!Array.from(fFiscal.options).some(o => o.value === String(curFiscalBE))) {
+      const opt = document.createElement('option');
+      opt.value = String(curFiscalBE);
+      opt.textContent = String(curFiscalBE);
+      fFiscal.insertBefore(opt, fFiscal.options[1] || null);
+    }
+    fFiscal.value = String(curFiscalBE);
+  }
+  if (fCal) fCal.value = '';
+  if (fMonth) fMonth.value = String(curMonth);
+  updateRegFilterBadge();
+}
+
+function getRegFilterState() {
+  const fiscalYear = (document.getElementById('reg-filter-fiscal') || {}).value || '';
+  const calendarYear = (document.getElementById('reg-filter-calendar') || {}).value || '';
+  const month = (document.getElementById('reg-filter-month') || {}).value || '';
+  return { fiscalYear, calendarYear, month };
+}
+
+function updateRegFilterBadge() {
+  const { fiscalYear, calendarYear, month } = getRegFilterState();
+  const badge = document.getElementById('reg-filter-badge');
+  const resetBtn = document.getElementById('reg-reset-filter-btn');
+  const parts = [];
+  if (fiscalYear) parts.push('ปีงบฯ ' + fiscalYear);
+  if (calendarYear) parts.push('ปี พ.ศ. ' + calendarYear);
+  if (month) parts.push('เดือน ' + (REG_THAI_MONTHS[parseInt(month, 10)] || month));
+
+  if (badge) {
+    if (parts.length > 0) {
+      badge.textContent = 'กำลังกรอง: ' + parts.join(' • ');
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+  if (resetBtn) {
+    resetBtn.classList.toggle('hidden', parts.length === 0);
+  }
+}
+
+function handleRegFilterChange(source) {
+  const fFiscal = document.getElementById('reg-filter-fiscal');
+  const fCal = document.getElementById('reg-filter-calendar');
+  if (source === 'fiscal' && fFiscal && fFiscal.value && fCal) {
+    fCal.value = '';
+  } else if (source === 'calendar' && fCal && fCal.value && fFiscal) {
+    fFiscal.value = '';
+  }
+  updateRegFilterBadge();
+  loadRegDashboardStats();
+  filterRegPatients();
+}
+
+function resetRegFilters() {
+  const fFiscal = document.getElementById('reg-filter-fiscal');
+  const fCal = document.getElementById('reg-filter-calendar');
+  const fMonth = document.getElementById('reg-filter-month');
+  if (fFiscal) fFiscal.value = '';
+  if (fCal) fCal.value = '';
+  if (fMonth) fMonth.value = '';
+  updateRegFilterBadge();
+  loadRegDashboardStats();
+  filterRegPatients();
+}
+
+function syncRegYearSelectOptions(selectId, years) {
+  const sel = document.getElementById(selectId);
+  if (!sel || !Array.isArray(years) || years.length === 0) return;
+  const currentVal = sel.value;
+  const existing = new Set(Array.from(sel.options).map(o => o.value));
+  years.forEach(y => {
+    const sy = String(y);
+    if (!existing.has(sy)) {
+      const opt = document.createElement('option');
+      opt.value = sy;
+      opt.textContent = sy;
+      sel.appendChild(opt);
+    }
+  });
+  sel.value = currentVal;
+}
+
+async function loadRegDashboardStats() {
+  const { fiscalYear, calendarYear, month } = getRegFilterState();
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      res = {
+        status: 'ok',
+        totalVisits: 48,
+        totalPersons: 34,
+        newVisits: 12,
+        oldVisits: 36,
+        todayStats: { dateDisplay: 'โหมดทดลอง', totalPersons: 4, newPersons: 1, oldPersons: 3 },
+        fiscalYear,
+        calendarYear,
+        selectedMonth: month,
+        availableFiscalYears: ['2570', '2569', '2568'],
+        availableCalendarYears: ['2570', '2569', '2568'],
+        monthlyChart: {
+          orderMode: calendarYear && !fiscalYear ? 'calendar' : 'fiscal',
+          monthNumbers: [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+          labels: ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'],
+          newCount: [5, 7, 6, 8, 6, 5, 4, 7, 6, 5, 6, 8],
+          oldCount: [18, 22, 20, 25, 21, 19, 17, 24, 22, 20, 23, 26],
+          totalVisits: [23, 29, 26, 33, 27, 24, 21, 31, 28, 25, 29, 34]
+        }
+      };
+    } else {
+      res = await callBackend({
+        action: 'getRegistryDashboardStats',
+        nurseUserId: STATE.userId,
+        nursePin: STATE.nursePin || '',
+        fiscalYear,
+        calendarYear,
+        month
+      });
+    }
+
+    if (!res || res.status !== 'ok') return;
+
+    syncRegYearSelectOptions('reg-filter-fiscal', res.availableFiscalYears);
+    syncRegYearSelectOptions('reg-filter-calendar', res.availableCalendarYears);
+
+    const ts = res.todayStats || { dateDisplay: '-', totalPersons: 0, newPersons: 0, oldPersons: 0 };
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+    setTxt('reg-kpi-today-date', ts.dateDisplay || 'ข้อมูลประจำวัน');
+    setTxt('reg-kpi-today-total', ts.totalPersons || 0);
+    setTxt('reg-kpi-today-new', ts.newPersons || 0);
+    setTxt('reg-kpi-today-old', ts.oldPersons || 0);
+
+    const totalV = res.totalVisits || 0;
+    const totalP = res.totalPersons || 0;
+    const newV = res.newVisits || 0;
+    const oldV = res.oldVisits || 0;
+    const newPct = totalV > 0 ? Math.round((newV / totalV) * 100) : 0;
+    const oldPct = totalV > 0 ? Math.round((oldV / totalV) * 100) : 0;
+
+    setTxt('reg-kpi-total-visits', totalV);
+    setTxt('reg-kpi-total-persons', totalP);
+    setTxt('reg-kpi-new', newV);
+    setTxt('reg-kpi-new-sub', `คิดเป็น ${newPct}% ของการรับบริการทั้งหมด`);
+    setTxt('reg-kpi-old', oldV);
+    setTxt('reg-kpi-old-sub', `คิดเป็น ${oldPct}% ของการรับบริการทั้งหมด`);
+
+    const newBar = document.getElementById('reg-kpi-new-bar');
+    const oldBar = document.getElementById('reg-kpi-old-bar');
+    if (newBar) newBar.style.width = `${newPct}%`;
+    if (oldBar) oldBar.style.width = `${oldPct}%`;
+
+    renderRegMonthlyChart(res);
+  } catch (err) {
+    console.error('loadRegDashboardStats error:', err);
+  }
+}
+
+function renderRegMonthlyChart(stats) {
+  const canvas = document.getElementById('reg-monthly-chart');
+  const emptyEl = document.getElementById('reg-chart-empty');
+  const subEl = document.getElementById('reg-chart-subtitle');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  const mc = stats.monthlyChart || {};
+  const labels = mc.labels || [];
+  const newData = mc.newCount || [];
+  const oldData = mc.oldCount || [];
+  const totalData = mc.totalVisits || [];
+  const monthNumbers = mc.monthNumbers || [];
+  const selMonthNum = stats.selectedMonth ? parseInt(stats.selectedMonth, 10) : null;
+
+  if (subEl) {
+    subEl.textContent = mc.orderMode === 'calendar'
+      ? 'เรียงตามปีปฏิทิน (ม.ค. – ธ.ค.) • แท่งรายใหม่/รายเก่า + เส้นจำนวนครั้งรวม'
+      : 'เรียงตามรอบปีงบประมาณ (ต.ค. – ก.ย.) • แท่งรายใหม่/รายเก่า + เส้นจำนวนครั้งรวม';
+  }
+
+  const hasData = totalData.some(v => v > 0);
+  if (emptyEl) emptyEl.classList.toggle('hidden', hasData);
+
+  const newColors = monthNumbers.map(m => (!selMonthNum || m === selMonthNum) ? 'rgba(13, 148, 136, 0.88)' : 'rgba(13, 148, 136, 0.25)');
+  const oldColors = monthNumbers.map(m => (!selMonthNum || m === selMonthNum) ? 'rgba(14, 165, 233, 0.85)' : 'rgba(14, 165, 233, 0.25)');
+
+  if (regMonthlyChartInstance) {
+    regMonthlyChartInstance.destroy();
+    regMonthlyChartInstance = null;
+  }
+
+  regMonthlyChartInstance = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          type: 'line',
+          label: 'จำนวนผู้มารับบริการรวม (ครั้ง)',
+          data: totalData,
+          borderColor: '#7c3aed',
+          backgroundColor: 'rgba(124, 58, 237, 0.12)',
+          borderWidth: 2.5,
+          pointRadius: 3.5,
+          pointBackgroundColor: '#7c3aed',
+          tension: 0.3,
+          order: 0
+        },
+        {
+          type: 'bar',
+          label: 'รายใหม่ (ราย)',
+          data: newData,
+          backgroundColor: newColors,
+          borderRadius: 6,
+          order: 1
+        },
+        {
+          type: 'bar',
+          label: 'รายเก่า (ครั้ง)',
+          data: oldData,
+          backgroundColor: oldColors,
+          borderRadius: 6,
+          order: 2
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 10, font: { family: 'Sarabun', size: 12 } } }
+      },
+      scales: {
+        y: { beginAtZero: true, ticks: { precision: 0, font: { family: 'Sarabun' } }, grid: { color: '#f1f5f9' } },
+        x: { ticks: { font: { family: 'Sarabun', size: 12 } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+function downloadRegChartPNG() {
+  if (!regMonthlyChartInstance) {
+    showToast('ยังไม่มีกราฟให้บันทึก', 'info');
+    return;
+  }
+  const link = document.createElement('a');
+  link.download = `ANC_Dashboard_${toISODate(new Date())}.png`;
+  link.href = regMonthlyChartInstance.toBase64Image('image/png', 1);
+  link.click();
+  showToast('ดาวน์โหลดภาพกราฟ PNG เรียบร้อยแล้ว', 'success');
+}
+
+// ----------------------------------------------------------------------------
+// 11.2 ทะเบียนคลินิกฝากครรภ์ ANC 8 ครั้ง (TAB 2)
+// ----------------------------------------------------------------------------
+function parseRegMultiDates(rawStr) {
+  if (!rawStr) return [];
+  return String(rawStr)
+    .split(/[,;\n]+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+function regDateToIso(rawStr) {
+  if (!rawStr) return '';
+  const s = String(rawStr).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const parts = s.split('-');
+    let y = parseInt(parts[0], 10);
+    if (y > 2400) y -= 543;
+    return `${y}-${parts[1]}-${parts[2]}`;
+  }
+  const d = parseFlexibleDate(s);
+  return d ? toISODate(d) : '';
+}
+
+function getRegPatientAllVisitDates(p) {
+  const arr = [];
+  for (let i = 1; i <= 8; i++) {
+    parseRegMultiDates(p[`anc${i}Date`]).forEach(dt => {
+      const iso = regDateToIso(dt);
+      if (iso) arr.push({ stage: i, iso });
+    });
+  }
+  return arr;
+}
+
+async function loadRegPatients() {
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      const todayIso = toISODate(new Date());
+      res = {
+        status: 'ok',
+        patients: [
+          {
+            rowIndex: 4, no: 1, name: 'นางสาวมาลี สุขใจ (ตัวอย่าง)', hn: '6900123', age: 26,
+            privilege: 'บัตรทอง (UC)', gravida: '1', term: '0', preterm: '0', abortion: '0', living: '0', lastYear: '',
+            risk: 'ปกติ (ไม่มีความเสี่ยง)', edd37wk: '2026-12-25',
+            anc1Date: todayIso, anc1Activity: 'Lab 1, U/S, ยาบำรุง', anc1Appoint: toISODate(calcRegFridayInTargetWeek(todayIso, 4)),
+            anc2Date: '', anc2Activity: '', anc2Appoint: '',
+            anc3Date: '', anc3Activity: '', anc3Appoint: '',
+            anc4Date: '', anc4Activity: '', anc4Appoint: '',
+            anc5Date: '', anc5Activity: '', anc5Appoint: '',
+            anc6Date: '', anc6Activity: '', anc6Appoint: '',
+            anc7Date: '', anc7Activity: '', anc7Appoint: '',
+            anc8Date: '', anc8Activity: '', anc8Appoint: '',
+            note: 'รพ.สต.บ้านหัน'
+          }
+        ]
+      };
+    } else {
+      res = await callBackend({
+        action: 'getRegistryPatients',
+        nurseUserId: STATE.userId,
+        nursePin: STATE.nursePin || ''
+      });
+    }
+
+    if (!res || res.status !== 'ok') return;
+    STATE.regPatients = res.patients || [];
+    renderRegTodayVisits();
+    renderRegUpcomingAppointments();
+    filterRegPatients();
+  } catch (err) {
+    console.error('loadRegPatients error:', err);
+  }
+}
+
+function renderRegTodayVisits() {
+  const container = document.getElementById('reg-today-container');
+  const badge = document.getElementById('reg-today-badge');
+  const sub = document.getElementById('reg-today-sub');
+  if (!container) return;
+
+  const todayIso = toISODate(new Date());
+  if (sub) sub.textContent = `รายชื่อที่บันทึกวันที่รับบริการตรงกับวันนี้ (${formatThaiDate(todayIso)})`;
+
+  const todayItems = [];
+  STATE.regPatients.forEach(p => {
+    const visits = getRegPatientAllVisitDates(p);
+    const todayStages = visits.filter(v => v.iso === todayIso).map(v => v.stage);
+    if (todayStages.length > 0) {
+      const sortedAll = visits.slice().sort((a, b) => a.iso.localeCompare(b.iso));
+      const isNewToday = sortedAll.length > 0 && sortedAll[0].iso === todayIso;
+      todayItems.push({ patient: p, stages: [...new Set(todayStages)], isNewToday });
+    }
+  });
+
+  if (badge) badge.textContent = `${todayItems.length} ราย`;
+
+  if (todayItems.length === 0) {
+    container.innerHTML = `<p class="text-sm text-slate-400 py-4 text-center">ยังไม่มีผู้มารับบริการที่บันทึกวันนี้</p>`;
+    return;
+  }
+
+  container.innerHTML = todayItems.map(item => {
+    const p = item.patient;
+    const stageBadges = item.stages.map(s => `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-medical-100 text-medical-700">ครั้งที่ ${s}</span>`).join(' ');
+    const typeBadge = item.isNewToday
+      ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">รายใหม่</span>`
+      : `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-700">รายเก่า</span>`;
+    return `
+      <div class="py-2.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <strong class="text-sm text-slate-800 truncate">${escapeHtml(p.name)}</strong>
+            ${typeBadge} ${stageBadges}
+          </div>
+          <p class="text-xs text-slate-500">HN: ${escapeHtml(p.hn || '-')} • อายุ ${escapeHtml(String(p.age || '-'))} ปี</p>
+        </div>
+        <button type="button" onclick="openRegEditModal(${p.rowIndex})"
+          class="min-h-[38px] px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold shrink-0">
+          ✏️ ดู/แก้ไข
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderRegUpcomingAppointments() {
+  const container = document.getElementById('reg-upcoming-container');
+  if (!container) return;
+
+  const todayIso = toISODate(new Date());
+  const upcoming = [];
+
+  STATE.regPatients.forEach(p => {
+    for (let i = 1; i <= 8; i++) {
+      const apptIso = regDateToIso(p[`anc${i}Appoint`]);
+      if (!apptIso || apptIso < todayIso) continue;
+      // ซ่อนนัดหมายหากผู้รับบริการมาตรวจครั้งถัดไปแล้ว (หรือมาตรวจรอบใหม่หลังวันที่บันทึก)
+      if (i < 8) {
+        const nextDates = parseRegMultiDates(p[`anc${i + 1}Date`]);
+        if (nextDates.length > 0) continue;
+      }
+      const nextLabel = i < 8 ? `นัดครั้งที่ ${i + 1}` : 'นัดหลังครั้งที่ 8';
+      upcoming.push({ patient: p, apptIso, nextLabel });
+    }
+  });
+
+  upcoming.sort((a, b) => a.apptIso.localeCompare(b.apptIso));
+
+  if (upcoming.length === 0) {
+    container.innerHTML = `<p class="text-sm text-slate-400 py-3 text-center">ไม่มีรายการนัดหมายที่ใกล้จะถึง</p>`;
+    return;
+  }
+
+  container.innerHTML = upcoming.slice(0, 12).map(u => {
+    const p = u.patient;
+    const isToday = u.apptIso === todayIso;
+    return `
+      <div class="p-3 rounded-xl border ${isToday ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'} flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold ${isToday ? 'bg-amber-500 text-white' : 'bg-medical-100 text-medical-700'}">
+              ${isToday ? '📌 นัดวันนี้' : formatThaiDate(u.apptIso)}
+            </span>
+            <span class="text-xs font-semibold text-slate-600">${u.nextLabel}</span>
+          </div>
+          <p class="font-bold text-sm text-slate-800 mt-1 truncate">${escapeHtml(p.name)} <span class="font-normal text-xs text-slate-500">(HN: ${escapeHtml(p.hn || '-')})</span></p>
+        </div>
+        <button type="button" onclick="openRegEditModal(${p.rowIndex})"
+          class="min-h-[38px] px-3 rounded-xl bg-white hover:bg-medical-50 text-medical-700 border border-medical-200 text-xs font-bold shrink-0">
+          📝 บันทึกตรวจ
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+function isRegHighRisk(riskStr) {
+  const r = String(riskStr || '').trim();
+  return r !== '' && !r.includes('ปกติ') && !r.includes('ไม่มีความเสี่ยง') && r !== '-';
+}
+
+function filterRegPatients() {
+  const q = ((document.getElementById('reg-search-input') || {}).value || '').trim().toLowerCase();
+  const { fiscalYear, calendarYear, month } = getRegFilterState();
+  const selMonthNum = month ? parseInt(month, 10) : null;
+  const todayIso = toISODate(new Date());
+
+  const filtered = STATE.regPatients.filter(p => {
+    // 1. ค้นหา ชื่อ / HN / หมายเหตุ
+    if (q) {
+      const hay = `${p.name || ''} ${p.hn || ''} ${p.note || ''} ${p.risk || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+
+    // 2. กรองตามช่วงเวลา (ปีงบฯ / ปี พ.ศ. / เดือน) — เช็กทุกวันที่มาตรวจทั้ง 8 ครั้ง
+    if (fiscalYear || calendarYear || selMonthNum) {
+      const visits = getRegPatientAllVisitDates(p);
+      const matchedTime = visits.some(v => {
+        const parts = v.iso.split('-');
+        if (parts.length !== 3) return false;
+        const yCE = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10);
+        const yBE = yCE + 543;
+        const fy = m >= 10 ? yBE + 1 : yBE;
+        if (fiscalYear && String(fy) !== String(fiscalYear)) return false;
+        if (calendarYear && String(yBE) !== String(calendarYear)) return false;
+        if (selMonthNum && m !== selMonthNum) return false;
+        return true;
+      });
+      if (!matchedTime) return false;
+    }
+
+    // 3. ปุ่มกรองด่วน
+    if (STATE.regQuickFilter === 'HIGH_RISK' && !isRegHighRisk(p.risk)) return false;
+    if (STATE.regQuickFilter === 'TEEN' && !(Number(p.age) > 0 && Number(p.age) < 20)) return false;
+    if (STATE.regQuickFilter === 'ANC12W' && !p.anc1Date) return false;
+    if (STATE.regQuickFilter === 'TODAY') {
+      const hasToday = getRegPatientAllVisitDates(p).some(v => v.iso === todayIso);
+      if (!hasToday) return false;
+    }
+
+    return true;
+  });
+
+  // เรียงจากใหม่ไปเก่า (ลำดับมากไปน้อย / แถวล่าสุดขึ้นก่อน)
+  filtered.sort((a, b) => (Number(b.no) || b.rowIndex) - (Number(a.no) || a.rowIndex));
+  STATE.regFiltered = filtered;
+  renderRegTable();
+}
+
+function renderRegTable() {
+  const tbody = document.getElementById('reg-table-body');
+  const countEl = document.getElementById('reg-table-count');
+  if (!tbody) return;
+
+  if (countEl) countEl.textContent = `${STATE.regFiltered.length} รายการ`;
+
+  if (STATE.regFiltered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400">ไม่พบรายชื่อตามเงื่อนไขที่เลือก</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = STATE.regFiltered.map(p => {
+    const highRisk = isRegHighRisk(p.risk);
+    const visitsCount = getRegPatientAllVisitDates(p).length;
+    const riskBadge = highRisk
+      ? `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">${escapeHtml(p.risk)}</span>`
+      : `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">ปกติ</span>`;
+
+    return `
+      <tr class="hover:bg-medical-50/40 transition">
+        <td class="py-2.5 px-2.5 text-center font-bold text-slate-600">${escapeHtml(String(p.no || '-'))}</td>
+        <td class="py-2.5 px-3">
+          <div class="font-bold text-slate-800">${escapeHtml(p.name)}</div>
+          <div class="text-xs text-slate-500">HN: ${escapeHtml(p.hn || '-')} • ตรวจแล้ว ${visitsCount} รอบ</div>
+        </td>
+        <td class="py-2.5 px-2 text-center font-semibold text-slate-700">${escapeHtml(String(p.age || '-'))}</td>
+        <td class="py-2.5 px-3">${riskBadge}</td>
+        <td class="py-2.5 px-2.5 text-xs text-slate-700">${p.edd37wk ? formatThaiDate(regDateToIso(p.edd37wk)) : '-'}</td>
+        <td class="py-2.5 px-3 text-center whitespace-nowrap">
+          <button type="button" onclick="openRegEditModal(${p.rowIndex})"
+            class="min-h-[36px] px-2.5 rounded-lg bg-medical-50 hover:bg-medical-100 text-medical-700 border border-medical-200 text-xs font-bold mr-1">
+            ✏️ แก้ไข
+          </button>
+          <button type="button" onclick="printRegPatientRow(${p.rowIndex})"
+            class="min-h-[36px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold">
+            🖨️
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function exportRegPatientsCSV() {
+  if (!STATE.regFiltered.length) {
+    showToast('ไม่มีข้อมูลทะเบียนสำหรับส่งออก', 'info');
+    return;
+  }
+  const headers = [
+    'ลำดับ', 'ชื่อ-สกุล', 'HN', 'อายุ', 'สิทธิ', 'G', 'T', 'P', 'A', 'L', 'LastYear',
+    'ภาวะเสี่ยง', 'ครบ 37 wk',
+    'ANC1_วันที่', 'ANC1_กิจกรรม', 'ANC1_นัด',
+    'ANC2_วันที่', 'ANC2_กิจกรรม', 'ANC2_นัด',
+    'ANC3_วันที่', 'ANC3_กิจกรรม', 'ANC3_นัด',
+    'ANC4_วันที่', 'ANC4_กิจกรรม', 'ANC4_นัด',
+    'ANC5_วันที่', 'ANC5_กิจกรรม', 'ANC5_นัด',
+    'ANC6_วันที่', 'ANC6_กิจกรรม', 'ANC6_นัด',
+    'ANC7_วันที่', 'ANC7_กิจกรรม', 'ANC7_นัด',
+    'ANC8_วันที่', 'ANC8_กิจกรรม', 'ANC8_นัด',
+    'หมายเหตุ'
+  ];
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = STATE.regFiltered.map(p => [
+    p.no, p.name, p.hn, p.age, p.privilege, p.gravida, p.term, p.preterm, p.abortion, p.living, p.lastYear,
+    p.risk, p.edd37wk,
+    p.anc1Date, p.anc1Activity, p.anc1Appoint,
+    p.anc2Date, p.anc2Activity, p.anc2Appoint,
+    p.anc3Date, p.anc3Activity, p.anc3Appoint,
+    p.anc4Date, p.anc4Activity, p.anc4Appoint,
+    p.anc5Date, p.anc5Activity, p.anc5Appoint,
+    p.anc6Date, p.anc6Activity, p.anc6Appoint,
+    p.anc7Date, p.anc7Activity, p.anc7Appoint,
+    p.anc8Date, p.anc8Activity, p.anc8Appoint,
+    p.note
+  ].map(esc).join(','));
+
+  const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ANC_Registry_NonSila_${toISODate(new Date())}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('ส่งออกไฟล์ทะเบียน CSV เรียบร้อยแล้ว', 'success');
+}
+
+// ----------------------------------------------------------------------------
+// 11.3 Modal บันทึก/แก้ไขทะเบียน ANC 8 ครั้ง (หลายรอบ + คำนวณศุกร์อัตโนมัติ)
+// ----------------------------------------------------------------------------
+function buildRegVisitsUI() {
+  const container = document.getElementById('reg-visits-container');
+  if (!container) return;
+
+  container.innerHTML = REG_ANC_CONFIG.map(cfg => {
+    const chipsHtml = cfg.chips.map(ch => `
+      <button type="button" onclick="toggleRegActivityChip(${cfg.idx}, '${ch.replace(/'/g, "\\'")}', this)"
+        class="reg-chip-item px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200 hover:bg-medical-50 transition">
+        ${escapeHtml(ch)}
+      </button>
+    `).join('');
+
+    return `
+      <div class="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-2">
+          <h4 class="font-display font-bold text-sm text-medical-800">🩺 ${escapeHtml(cfg.title)}</h4>
+          <span class="text-xs text-slate-500">คำนวณนัดอัตโนมัติ: วันศุกร์อีก +${cfg.nextWeeks} สัปดาห์</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="reg-anc${cfg.idx}-date" class="text-xs font-semibold text-slate-600">วันที่มารับบริการ (รอบที่ 1)</label>
+              <button type="button" onclick="addRegExtraVisitDate(${cfg.idx})"
+                class="text-xs font-bold text-medical-700 hover:underline">
+                + เพิ่มรอบที่มา
+              </button>
+            </div>
+            <input id="reg-anc${cfg.idx}-date" type="date" onchange="autoCalcRegNextAppointment(${cfg.idx})"
+              class="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            <div id="reg-anc${cfg.idx}-extra-dates" class="space-y-1.5"></div>
+          </div>
+          <div>
+            <label for="reg-anc${cfg.idx}-appoint" class="block text-xs font-semibold text-slate-600 mb-1.5">วันนัดหมายครั้งถัดไป (วันศุกร์)</label>
+            <input id="reg-anc${cfg.idx}-appoint" type="date"
+              class="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap gap-1.5" id="reg-anc${cfg.idx}-chips">${chipsHtml}</div>
+          <input id="reg-anc${cfg.idx}-act" type="text" placeholder="กิจกรรม / การให้บริการ..."
+            class="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 text-sm outline-none focus:bg-white focus:border-medical-500" />
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function addRegExtraVisitDate(visitIdx, presetIso = '') {
+  const wrap = document.getElementById(`reg-anc${visitIdx}-extra-dates`);
+  if (!wrap) return;
+  const roundNum = wrap.children.length + 2;
+  const row = document.createElement('div');
+  row.className = 'flex items-center gap-1.5';
+  row.innerHTML = `
+    <span class="text-xs text-slate-500 shrink-0">รอบ ${roundNum}:</span>
+    <input type="date" value="${escapeHtml(presetIso)}" onchange="autoCalcRegNextAppointment(${visitIdx})"
+      class="reg-extra-date-input flex-1 min-h-[38px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-sm outline-none" />
+    <button type="button" onclick="this.parentElement.remove(); autoCalcRegNextAppointment(${visitIdx});"
+      class="min-h-[36px] px-2 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">✕</button>
+  `;
+  wrap.appendChild(row);
+}
+
+function setRegVisitDatesUI(visitIdx, rawDateStr) {
+  const mainInput = document.getElementById(`reg-anc${visitIdx}-date`);
+  const extraWrap = document.getElementById(`reg-anc${visitIdx}-extra-dates`);
+  if (!mainInput || !extraWrap) return;
+  extraWrap.innerHTML = '';
+
+  const dates = parseRegMultiDates(rawDateStr).map(regDateToIso).filter(Boolean);
+  mainInput.value = dates[0] || '';
+  for (let k = 1; k < dates.length; k++) {
+    addRegExtraVisitDate(visitIdx, dates[k]);
+  }
+}
+
+function getRegVisitDatesValue(visitIdx) {
+  const mainVal = ((document.getElementById(`reg-anc${visitIdx}-date`) || {}).value || '').trim();
+  const extraWrap = document.getElementById(`reg-anc${visitIdx}-extra-dates`);
+  const list = [];
+  if (mainVal) list.push(mainVal);
+  if (extraWrap) {
+    extraWrap.querySelectorAll('.reg-extra-date-input').forEach(inp => {
+      const v = (inp.value || '').trim();
+      if (v) list.push(v);
+    });
+  }
+  return list.join(', ');
+}
+
+function calcRegFridayInTargetWeek(visitDateStr, weeksToAdd) {
+  const base = parseFlexibleDate(visitDateStr);
+  if (!base) return null;
+  const target = new Date(base.getTime());
+  target.setDate(target.getDate() + (weeksToAdd * 7));
+  // ปรับเป็นวันศุกร์ของสัปดาห์นั้น (getDay(): 0=อา, 5=ศ)
+  const diffToFriday = 5 - target.getDay();
+  target.setDate(target.getDate() + diffToFriday);
+  if (target <= base) {
+    target.setDate(target.getDate() + 7);
+  }
+  return target;
+}
+
+function autoCalcRegNextAppointment(visitIdx) {
+  const cfg = REG_ANC_CONFIG.find(c => c.idx === visitIdx);
+  if (!cfg) return;
+  const dates = parseRegMultiDates(getRegVisitDatesValue(visitIdx)).sort();
+  if (dates.length === 0) return;
+  const latestVisit = dates[dates.length - 1];
+  const nextFriday = calcRegFridayInTargetWeek(latestVisit, cfg.nextWeeks);
+  const apptEl = document.getElementById(`reg-anc${visitIdx}-appoint`);
+  if (apptEl && nextFriday) {
+    apptEl.value = toISODate(nextFriday);
+  }
+}
+
+function toggleRegActivityChip(visitIdx, label, btnEl) {
+  const inp = document.getElementById(`reg-anc${visitIdx}-act`);
+  if (!inp) return;
+  const items = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+  const pos = items.indexOf(label);
+  if (pos >= 0) {
+    items.splice(pos, 1);
+    if (btnEl) btnEl.classList.remove('active');
+  } else {
+    items.push(label);
+    if (btnEl) btnEl.classList.add('active');
+  }
+  inp.value = items.join(', ');
+}
+
+function syncRegActivityChipsState(visitIdx) {
+  const inp = document.getElementById(`reg-anc${visitIdx}-act`);
+  const wrap = document.getElementById(`reg-anc${visitIdx}-chips`);
+  if (!inp || !wrap) return;
+  const items = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+  wrap.querySelectorAll('.reg-chip-item').forEach(btn => {
+    const txt = btn.textContent.trim();
+    btn.classList.toggle('active', items.includes(txt));
+  });
+}
+
+function appendRegRiskTag(tag) {
+  const chk = document.getElementById('reg-chk-risk');
+  const box = document.getElementById('reg-risk-box');
+  const inp = document.getElementById('reg-risk-text');
+  if (chk) chk.checked = true;
+  if (box) box.classList.remove('hidden');
+  if (!inp) return;
+  const cur = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+  if (!cur.includes(tag)) cur.push(tag);
+  inp.value = cur.join(', ');
+}
+
+function handleRegQuickSearch() {
+  const q = ((document.getElementById('reg-quick-search-input') || {}).value || '').trim().toLowerCase();
+  const box = document.getElementById('reg-quick-search-results');
+  if (!box) return;
+  if (!q) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  const matches = STATE.regPatients
+    .filter(p => `${p.name || ''} ${p.hn || ''}`.toLowerCase().includes(q))
+    .slice(0, 8);
+
+  if (matches.length === 0) {
+    box.innerHTML = `<div class="p-3 text-xs text-slate-400">ไม่พบรายชื่อเดิม — สามารถกรอกข้อมูลด้านล่างเพื่อลงทะเบียนรายใหม่ได้เลย</div>`;
+  } else {
+    box.innerHTML = matches.map(p => `
+      <button type="button" onclick="selectRegExistingPatient(${p.rowIndex})"
+        class="w-full text-left px-3.5 py-2.5 hover:bg-medical-50 transition flex items-center justify-between gap-2">
+        <div>
+          <p class="font-bold text-sm text-slate-800">${escapeHtml(p.name)}</p>
+          <p class="text-xs text-slate-500">HN: ${escapeHtml(p.hn || '-')} • อายุ ${escapeHtml(String(p.age || '-'))} ปี</p>
+        </div>
+        <span class="text-xs font-bold text-medical-700 shrink-0">เลือกรายนี้ →</span>
+      </button>
+    `).join('');
+  }
+  box.classList.remove('hidden');
+}
+
+function setRegModalModeUI(isEdit, patient) {
+  const badge = document.getElementById('reg-mode-badge');
+  const desc = document.getElementById('reg-mode-desc');
+  const switchBtn = document.getElementById('reg-switch-new-btn');
+  const printBtn = document.getElementById('reg-modal-print-btn');
+  const title = document.getElementById('reg-modal-title');
+
+  if (isEdit && patient) {
+    if (title) title.textContent = `✏️ อัปเดตข้อมูลรายเก่า: ${patient.name} (HN: ${patient.hn || '-'})`;
+    if (badge) {
+      badge.textContent = '🔄 รายเก่า (อัปเดตแถวเดิม ไม่ซ้ำ)';
+      badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-600 text-white';
+    }
+    if (desc) desc.textContent = `กำลังแก้ไขข้อมูลลำดับที่ ${patient.no || '-'} — บันทึกครั้งถัดไปหรือเพิ่มรอบที่มาได้เลย`;
+    if (switchBtn) switchBtn.classList.remove('hidden');
+    if (printBtn) printBtn.classList.remove('hidden');
+  } else {
+    if (title) title.textContent = '📝 กรอกข้อมูลผู้มารับบริการ (รายเก่า / รายใหม่)';
+    if (badge) {
+      badge.textContent = '✨ รายใหม่ (ลงทะเบียนใหม่)';
+      badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-medical-600 text-white';
+    }
+    if (desc) desc.textContent = 'ค้นหารายเก่าด้วย HN/ชื่อด้านล่าง หรือกรอกข้อมูลเพื่อลงทะเบียนรายใหม่';
+    if (switchBtn) switchBtn.classList.add('hidden');
+    if (printBtn) printBtn.classList.add('hidden');
+  }
+}
+
+function resetRegFormFields() {
+  const form = document.getElementById('reg-edit-form');
+  if (form) form.reset();
+  document.getElementById('reg-edit-row-index').value = '';
+  document.getElementById('reg-privilege').value = 'บัตรทอง (UC)';
+  document.getElementById('reg-chk-risk').checked = false;
+  document.getElementById('reg-risk-box').classList.add('hidden');
+  document.getElementById('reg-risk-text').value = '';
+  const qs = document.getElementById('reg-quick-search-input');
+  const qr = document.getElementById('reg-quick-search-results');
+  if (qs) qs.value = '';
+  if (qr) qr.classList.add('hidden');
+
+  for (let i = 1; i <= 8; i++) {
+    setRegVisitDatesUI(i, '');
+    const act = document.getElementById(`reg-anc${i}-act`);
+    const app = document.getElementById(`reg-anc${i}-appoint`);
+    if (act) act.value = '';
+    if (app) app.value = '';
+    syncRegActivityChipsState(i);
+  }
+}
+
+function openRegPatientModal() {
+  STATE.regCurrentPatient = null;
+  resetRegFormFields();
+  setRegModalModeUI(false, null);
+  document.getElementById('reg-edit-modal').classList.remove('hidden');
+}
+
+function selectRegExistingPatient(rowIndex) {
+  const qr = document.getElementById('reg-quick-search-results');
+  if (qr) qr.classList.add('hidden');
+  openRegEditModal(rowIndex);
+}
+
+function switchRegModalToNewMode() {
+  const keepHn = document.getElementById('reg-hn').value;
+  const keepName = document.getElementById('reg-name').value;
+  const keepAge = document.getElementById('reg-age').value;
+  const keepPriv = document.getElementById('reg-privilege').value;
+  STATE.regCurrentPatient = null;
+  resetRegFormFields();
+  document.getElementById('reg-hn').value = keepHn;
+  document.getElementById('reg-name').value = keepName;
+  document.getElementById('reg-age').value = keepAge;
+  document.getElementById('reg-privilege').value = keepPriv || 'บัตรทอง (UC)';
+  setRegModalModeUI(false, null);
+  showToast('สลับเป็นโหมดลงทะเบียนครรภ์ใหม่แล้ว (จะสร้างแถวใหม่ในทะเบียน)', 'info');
+}
+
+function openRegEditModal(rowIndex) {
+  const p = STATE.regPatients.find(item => Number(item.rowIndex) === Number(rowIndex));
+  if (!p) {
+    showToast('ไม่พบข้อมูลผู้รับบริการรายนี้', 'error');
+    return;
+  }
+  STATE.regCurrentPatient = p;
+  resetRegFormFields();
+  document.getElementById('reg-edit-row-index').value = p.rowIndex;
+  document.getElementById('reg-hn').value = p.hn || '';
+  document.getElementById('reg-name').value = p.name || '';
+  document.getElementById('reg-age').value = p.age || '';
+  document.getElementById('reg-privilege').value = p.privilege || 'บัตรทอง (UC)';
+  document.getElementById('reg-edd37').value = regDateToIso(p.edd37wk);
+  document.getElementById('reg-g').value = p.gravida || '';
+  document.getElementById('reg-t').value = p.term || '';
+  document.getElementById('reg-p').value = p.preterm || '';
+  document.getElementById('reg-a').value = p.abortion || '';
+  document.getElementById('reg-l').value = p.living || '';
+  document.getElementById('reg-last-year').value = p.lastYear || '';
+  document.getElementById('reg-note').value = p.note || '';
+
+  const highRisk = isRegHighRisk(p.risk);
+  document.getElementById('reg-chk-risk').checked = highRisk;
+  document.getElementById('reg-risk-box').classList.toggle('hidden', !highRisk);
+  document.getElementById('reg-risk-text').value = highRisk ? p.risk : '';
+
+  for (let i = 1; i <= 8; i++) {
+    setRegVisitDatesUI(i, p[`anc${i}Date`]);
+    const act = document.getElementById(`reg-anc${i}-act`);
+    const app = document.getElementById(`reg-anc${i}-appoint`);
+    if (act) act.value = p[`anc${i}Activity`] || '';
+    if (app) app.value = regDateToIso(p[`anc${i}Appoint`]);
+    syncRegActivityChipsState(i);
+  }
+
+  setRegModalModeUI(true, p);
+  document.getElementById('reg-edit-modal').classList.remove('hidden');
+}
+
+function closeRegPatientModal() {
+  document.getElementById('reg-edit-modal').classList.add('hidden');
+}
+
+async function handleRegFormSubmit(e) {
+  e.preventDefault();
+  const rowIndex = document.getElementById('reg-edit-row-index').value.trim();
+  const hasRisk = document.getElementById('reg-chk-risk').checked;
+  const riskText = document.getElementById('reg-risk-text').value.trim();
+
+  const formData = {
+    rowIndex: rowIndex ? parseInt(rowIndex, 10) : null,
+    hn: document.getElementById('reg-hn').value.trim(),
+    name: document.getElementById('reg-name').value.trim(),
+    age: document.getElementById('reg-age').value.trim(),
+    privilege: document.getElementById('reg-privilege').value.trim() || 'บัตรทอง (UC)',
+    edd37wk: document.getElementById('reg-edd37').value.trim(),
+    gravida: document.getElementById('reg-g').value.trim(),
+    term: document.getElementById('reg-t').value.trim(),
+    preterm: document.getElementById('reg-p').value.trim(),
+    abortion: document.getElementById('reg-a').value.trim(),
+    living: document.getElementById('reg-l').value.trim(),
+    lastYear: document.getElementById('reg-last-year').value.trim(),
+    risk: hasRisk ? (riskText || 'มีภาวะเสี่ยง') : 'ปกติ (ไม่มีความเสี่ยง)',
+    note: document.getElementById('reg-note').value.trim()
+  };
+
+  for (let i = 1; i <= 8; i++) {
+    formData[`anc${i}Date`] = getRegVisitDatesValue(i);
+    formData[`anc${i}Activity`] = (document.getElementById(`reg-anc${i}-act`) || {}).value?.trim() || '';
+    formData[`anc${i}Appoint`] = (document.getElementById(`reg-anc${i}-appoint`) || {}).value?.trim() || '';
+  }
+
+  const action = rowIndex ? 'updateRegistryPatient' : 'addRegistryPatient';
+  showLoading(true);
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      res = { status: 'ok', message: 'บันทึกข้อมูลเรียบร้อยแล้ว (Demo Mode)' };
+    } else {
+      res = await callBackend({
+        action,
+        nurseUserId: STATE.userId,
+        nursePin: STATE.nursePin || '',
+        formData
+      });
+    }
+
+    if (res.status === 'ok') {
+      closeRegPatientModal();
+      showToast(`✅ ${res.message || 'บันทึกข้อมูลเรียบร้อยแล้ว'}`, 'success');
+      await Promise.all([loadRegDashboardStats(), loadRegPatients()]);
+    } else {
+      showToast(res.message || 'ไม่สามารถบันทึกข้อมูลได้', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 11.4 สะพานเชื่อม 1 คลิก: ส่งต่อเคส อสม. / Fast Track เข้าทะเบียน ANC 8 ครั้ง
+// ----------------------------------------------------------------------------
+function transferProactiveCaseToRegistry(cacheIdx) {
+  const c = STATE.nurseCasesCache[cacheIdx];
+  if (!c) return;
+
+  openRegPatientModal();
+  document.getElementById('reg-name').value = c.patientName || '';
+  const noteParts = [];
+  if (c.village) noteParts.push(c.village);
+  if (c.appointmentPlace) noteParts.push(c.appointmentPlace);
+  if (c.caseId) noteParts.push(`Ref: ${c.caseId}`);
+  document.getElementById('reg-note').value = noteParts.join(' | ');
+
+  if (c.riskFactors && String(c.riskFactors).trim() !== '' && !String(c.riskFactors).includes('ไม่มี')) {
+    document.getElementById('reg-chk-risk').checked = true;
+    document.getElementById('reg-risk-box').classList.remove('hidden');
+    document.getElementById('reg-risk-text').value = String(c.riskFactors).trim();
+  }
+
+  // เติมวันที่มารับบริการวันนี้ลง ANC ครั้งที่ 1 พร้อมคำนวณวันนัดศุกร์อัตโนมัติ
+  const todayIso = toISODate(new Date());
+  setRegVisitDatesUI(1, todayIso);
+  autoCalcRegNextAppointment(1);
+
+  showToast(`ดึงข้อมูล "${c.patientName}" เข้าฟอร์มทะเบียน ANC 8 ครั้งแล้ว กรุณาระบุ HN และตรวจสอบก่อนบันทึก`, 'info');
+}
+
+// ----------------------------------------------------------------------------
+// 11.5 พิมพ์ใบประวัติ ANC 8 ครั้ง (A4)
+// ----------------------------------------------------------------------------
+function printRegPatientRow(rowIndex) {
+  const p = STATE.regPatients.find(item => Number(item.rowIndex) === Number(rowIndex));
+  if (!p) return;
+  populateRegPrintArea(p);
+  triggerRegPrint();
+}
+
+function printCurrentRegPatient() {
+  if (!STATE.regCurrentPatient) return;
+  populateRegPrintArea(STATE.regCurrentPatient);
+  triggerRegPrint();
+}
+
+function populateRegPrintArea(p) {
+  const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val || '-'; };
+  setTxt('rp-name', p.name);
+  setTxt('rp-hn', p.hn);
+  setTxt('rp-age', p.age);
+  setTxt('rp-priv', p.privilege);
+  setTxt('rp-edd', p.edd37wk ? formatThaiDate(regDateToIso(p.edd37wk)) : '-');
+  setTxt('rp-risk', p.risk || 'ปกติ');
+  setTxt('rp-gtpal', `G${p.gravida || '-'} T${p.term || '-'} P${p.preterm || '-'} A${p.abortion || '-'} L${p.living || '-'}`);
+  setTxt('rp-last', p.lastYear || '-');
+  setTxt('rp-note', p.note || '-');
+
+  const tbody = document.getElementById('rp-visits-body');
+  if (!tbody) return;
+  tbody.innerHTML = REG_ANC_CONFIG.map(cfg => {
+    const dates = parseRegMultiDates(p[`anc${cfg.idx}Date`]).map(d => {
+      const iso = regDateToIso(d);
+      return iso ? formatThaiDate(iso) : d;
+    }).join('<br>');
+    const act = escapeHtml(p[`anc${cfg.idx}Activity`] || '-');
+    const appIso = regDateToIso(p[`anc${cfg.idx}Appoint`]);
+    const app = appIso ? formatThaiDate(appIso) : '-';
+    return `
+      <tr>
+        <td style="border:1px solid #64748b; padding:4px; text-align:center;">${cfg.idx}</td>
+        <td style="border:1px solid #64748b; padding:4px;">${escapeHtml(cfg.shortTitle)}</td>
+        <td style="border:1px solid #64748b; padding:4px; text-align:center;">${dates || '-'}</td>
+        <td style="border:1px solid #64748b; padding:4px;">${act}</td>
+        <td style="border:1px solid #64748b; padding:4px; text-align:center;">${app}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function triggerRegPrint() {
+  if (typeof liff !== 'undefined' && liff.isInClient && liff.isInClient()) {
+    showToast('หากพิมพ์จากในแอป LINE ไม่ได้ กรุณากดปุ่มมุมขวาบน "เปิดในเบราว์เซอร์เริ่มต้น (Chrome/Safari)" เพื่อสั่งพิมพ์ A4', 'info');
+  }
+  window.print();
 }

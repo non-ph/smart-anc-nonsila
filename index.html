@@ -12,6 +12,8 @@
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js สำหรับกราฟแดชบอร์ดคลินิก ANC -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -106,6 +108,27 @@
     }
     .rounded-2xl {
       border-radius: 1.25rem;
+    }
+    .reg-chip-item.active {
+      background-color: #db2777;
+      color: #ffffff;
+      border-color: #db2777;
+    }
+    @media print {
+      header, main, #pdpa-gate, #demo-banner, #confirm-anc-modal, #reg-edit-modal, #reg-fab-add, #loading-overlay, #toast, .no-print {
+        display: none !important;
+      }
+      #reg-print-area {
+        display: block !important;
+        width: 100% !important;
+        padding: 4mm 6mm !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      @page {
+        size: A4 portrait;
+        margin: 8mm 10mm;
+      }
     }
   </style>
 </head>
@@ -210,7 +233,7 @@
   </div>
 
   <!-- ==================== 3. Main Content ==================== -->
-  <main class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-5 space-y-5 overflow-x-hidden">
+  <main id="main-container" class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-5 space-y-5 overflow-x-hidden">
 
     <!-- ########## VIEW A: โมดูลสำหรับ อสม. (role=vhv) ########## -->
     <section id="view-vhv" class="hidden space-y-5">
@@ -552,59 +575,301 @@
       </div>
     </section>
 
-    <!-- ########## VIEW C: โมดูลสำหรับพยาบาลคลินิก ANC (role=nurse) ########## -->
+    <!-- ########## VIEW C: โมดูลสำหรับพยาบาลคลินิก ANC (role=nurse — รวม 3 แท็บครบวงจร) ########## -->
     <section id="view-nurse" class="hidden space-y-5">
-      <!-- Summary KPI Cards -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm">
-          <span class="text-xs text-slate-500 block">เคสทั้งหมด</span>
-          <strong id="kpi-total" class="font-display text-2xl text-slate-800">0</strong>
-        </div>
-        <div class="bg-red-50 rounded-2xl p-4 border border-red-200 shadow-sm">
-          <span class="text-xs text-red-700 block font-semibold">เร่งด่วน (สีแดง)</span>
-          <strong id="kpi-red" class="font-display text-2xl text-red-600">0</strong>
-        </div>
-        <div class="bg-softgreen-50 rounded-2xl p-4 border border-softgreen-200 shadow-sm">
-          <span class="text-xs text-softgreen-600 block font-semibold">ฝากครรภ์ &lt; 12 สัปดาห์</span>
-          <strong id="kpi-success" class="font-display text-2xl text-softgreen-600">0</strong>
-        </div>
-        <div class="bg-medical-50 rounded-2xl p-4 border border-medical-200 shadow-sm">
-          <span class="text-xs text-medical-700 block font-semibold">อัตราสำเร็จ (%)</span>
-          <strong id="kpi-rate" class="font-display text-2xl text-medical-700">0%</strong>
-        </div>
-      </div>
 
-      <!-- Filter, Refresh & Research Export -->
-      <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-sm font-semibold text-slate-600">ตัวกรอง:</span>
-          <select id="nurse-filter" class="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-base">
-            <option value="ALL">แสดงทุกเคส</option>
-            <option value="RED">🔴 เฉพาะเคสเร่งด่วน (10-12+ สัปดาห์ / เสี่ยงสูง)</option>
-            <option value="PENDING">⏳ ยังไม่ได้ฝากครรภ์</option>
-            <option value="DONE">✅ ฝากครรภ์แล้ว</option>
-          </select>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <button id="nurse-export-btn" type="button"
-            class="min-h-[44px] px-4 rounded-xl bg-softgreen-600 text-white font-semibold hover:opacity-95 transition">
-            📊 Export รายงานวิจัย (CSV)
+      <!-- กล่องยืนยันสิทธิ์พยาบาล (แสดงเมื่อยังไม่ผ่าน Whitelist / PIN) -->
+      <div id="nurse-gate-container" class="hidden space-y-4"></div>
+
+      <!-- เนื้อหาหลักพยาบาล (แสดงเมื่อผ่านสิทธิ์แล้ว) -->
+      <div id="nurse-authorized-content" class="space-y-5">
+        <!-- แถบนำทาง 3 แท็บของพยาบาลคลินิก ANC -->
+        <div class="bg-white p-1.5 rounded-2xl shadow-sm border border-medical-100 flex gap-1.5 overflow-x-auto whitespace-nowrap">
+          <button type="button" data-nurse-tab="dashboard"
+            class="nurse-tab-btn flex-1 min-h-[46px] px-3 rounded-xl font-display font-bold text-xs sm:text-sm bg-medical-600 text-white shadow-sm transition shrink-0">
+            📊 1. แดชบอร์ดภาพรวม
           </button>
-          <button id="nurse-refresh-btn" type="button"
-            class="min-h-[44px] px-4 rounded-xl bg-medical-600 text-white font-semibold hover:bg-medical-700 transition">
-            🔄 อัปเดต Dashboard
+          <button type="button" data-nurse-tab="registry"
+            class="nurse-tab-btn flex-1 min-h-[46px] px-3 rounded-xl font-display font-semibold text-xs sm:text-sm text-slate-600 hover:bg-medical-50 transition shrink-0">
+            🏥 2. ทะเบียน ANC 8 ครั้ง
+          </button>
+          <button type="button" data-nurse-tab="proactive"
+            class="nurse-tab-btn flex-1 min-h-[46px] px-3 rounded-xl font-display font-semibold text-xs sm:text-sm text-slate-600 hover:bg-medical-50 transition shrink-0">
+            🚨 3. อสม. &amp; Fast Track
           </button>
         </div>
-      </div>
 
-      <!-- สรุปสถิติแยกตามหมู่บ้าน / พื้นที่ -->
-      <div id="nurse-village-summary" class="hidden bg-white rounded-2xl p-4 border border-medical-100 shadow-sm space-y-2">
-        <h3 class="font-display font-bold text-base text-medical-800">📍 สรุปความครอบคลุมแยกตามหมู่บ้าน / สถานที่</h3>
-        <div id="nurse-village-table" class="overflow-x-auto"></div>
-      </div>
+        <!-- ===== NURSE TAB 1: แดชบอร์ดภาพรวมคลินิกฝากครรภ์ ===== -->
+        <div id="nurse-panel-dashboard" class="space-y-5">
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-medical-100 space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 class="font-display text-lg sm:text-xl font-bold text-medical-800">📊 สรุปภาพรวมการให้บริการคลินิกฝากครรภ์</h2>
+                <p class="text-xs sm:text-sm text-slate-500">
+                  ข้อมูลเรียลไทม์จากทะเบียนคลินิกฝากครรภ์
+                  <span id="reg-filter-badge" class="hidden ml-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-medical-100 text-medical-700"></span>
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 min-h-[44px]">
+                  <label for="reg-filter-fiscal" class="font-semibold text-slate-600">ปีงบฯ:</label>
+                  <select id="reg-filter-fiscal" class="bg-transparent font-medium text-slate-800 outline-none cursor-pointer">
+                    <option value="">ทั้งหมด</option>
+                    <option value="2570">2570</option>
+                    <option value="2569">2569</option>
+                    <option value="2568">2568</option>
+                  </select>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 min-h-[44px]">
+                  <label for="reg-filter-calendar" class="font-semibold text-slate-600">ปี พ.ศ.:</label>
+                  <select id="reg-filter-calendar" class="bg-transparent font-medium text-slate-800 outline-none cursor-pointer">
+                    <option value="">ทั้งหมด</option>
+                    <option value="2570">2570</option>
+                    <option value="2569">2569</option>
+                    <option value="2568">2568</option>
+                  </select>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 min-h-[44px]">
+                  <label for="reg-filter-month" class="font-semibold text-slate-600">เดือน:</label>
+                  <select id="reg-filter-month" class="bg-transparent font-medium text-slate-800 outline-none cursor-pointer">
+                    <option value="">ทุกเดือน</option>
+                    <option value="1">ม.ค.</option><option value="2">ก.พ.</option><option value="3">มี.ค.</option>
+                    <option value="4">เม.ย.</option><option value="5">พ.ค.</option><option value="6">มิ.ย.</option>
+                    <option value="7">ก.ค.</option><option value="8">ส.ค.</option><option value="9">ก.ย.</option>
+                    <option value="10">ต.ค.</option><option value="11">พ.ย.</option><option value="12">ธ.ค.</option>
+                  </select>
+                </div>
+                <button type="button" id="reg-reset-filter-btn" class="hidden min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-medical-50 text-medical-700 border border-medical-200">
+                  ✕ ล้างตัวกรอง
+                </button>
+              </div>
+            </div>
 
-      <!-- Case Cards List -->
-      <div id="nurse-cases-container" class="space-y-3"></div>
+            <!-- 4 KPI Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div class="bg-gradient-to-br from-emerald-50 via-white to-white border border-emerald-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <p class="text-sm font-bold text-emerald-800">ผู้รับบริการวันนี้</p>
+                    <p id="reg-kpi-today-date" class="text-xs text-emerald-600">ข้อมูลประจำวัน</p>
+                  </div>
+                  <span class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-base shrink-0">📅</span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                  <strong id="reg-kpi-today-total" class="font-display text-3xl font-extrabold text-emerald-800">-</strong>
+                  <span class="text-xs font-bold text-emerald-600">คน</span>
+                </div>
+                <div class="pt-2 border-t border-emerald-100 flex items-center gap-1.5 flex-wrap text-xs">
+                  <span class="px-2 py-0.5 rounded-full bg-medical-50 text-medical-700 font-semibold border border-medical-200">ใหม่ <strong id="reg-kpi-today-new">-</strong></span>
+                  <span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 font-semibold border border-sky-200">เก่า <strong id="reg-kpi-today-old">-</strong></span>
+                </div>
+              </div>
+
+              <div class="bg-gradient-to-br from-violet-50 via-white to-white border border-violet-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <p class="text-sm font-bold text-violet-800">ผู้มารับบริการทั้งหมด</p>
+                    <p class="text-xs text-violet-600">ตามช่วงเวลาที่เลือก</p>
+                  </div>
+                  <span class="w-9 h-9 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center text-base shrink-0">👥</span>
+                </div>
+                <div class="grid grid-cols-2 divide-x divide-violet-200 bg-violet-50/60 rounded-xl py-1.5 text-center border border-violet-100">
+                  <div><strong id="reg-kpi-total-visits" class="font-display text-2xl font-extrabold text-violet-800">-</strong> <span class="text-xs font-bold text-violet-600">ครั้ง</span></div>
+                  <div><strong id="reg-kpi-total-persons" class="font-display text-2xl font-extrabold text-violet-700">-</strong> <span class="text-xs font-bold text-violet-600">คน</span></div>
+                </div>
+                <div class="pt-2 border-t border-violet-100 text-xs text-violet-700 font-medium">รวมรายใหม่และรายเก่า</div>
+              </div>
+
+              <div class="bg-gradient-to-br from-medical-50 via-white to-white border border-medical-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <p class="text-sm font-bold text-medical-800">ผู้รับบริการรายใหม่</p>
+                    <p class="text-xs text-medical-600">มารับบริการครั้งแรก</p>
+                  </div>
+                  <span class="w-9 h-9 rounded-xl bg-medical-100 text-medical-700 flex items-center justify-center text-base shrink-0">➕</span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                  <strong id="reg-kpi-new" class="font-display text-3xl font-extrabold text-medical-800">-</strong>
+                  <span class="text-xs font-bold text-medical-600">ราย</span>
+                </div>
+                <div class="pt-2 border-t border-medical-100 space-y-1">
+                  <span id="reg-kpi-new-sub" class="text-xs font-semibold text-medical-700 block">-</span>
+                  <div class="w-full h-1.5 bg-medical-100 rounded-full overflow-hidden"><div id="reg-kpi-new-bar" class="h-full bg-medical-500 rounded-full" style="width:0%"></div></div>
+                </div>
+              </div>
+
+              <div class="bg-gradient-to-br from-sky-50 via-white to-white border border-sky-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <p class="text-sm font-bold text-sky-800">ผู้รับบริการรายเก่า</p>
+                    <p class="text-xs text-sky-600">มารับบริการครั้งถัดไป</p>
+                  </div>
+                  <span class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center text-base shrink-0">✓</span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                  <strong id="reg-kpi-old" class="font-display text-3xl font-extrabold text-sky-800">-</strong>
+                  <span class="text-xs font-bold text-sky-600">ครั้ง</span>
+                </div>
+                <div class="pt-2 border-t border-sky-100 space-y-1">
+                  <span id="reg-kpi-old-sub" class="text-xs font-semibold text-sky-700 block">-</span>
+                  <div class="w-full h-1.5 bg-sky-100 rounded-full overflow-hidden"><div id="reg-kpi-old-bar" class="h-full bg-sky-500 rounded-full" style="width:0%"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- กราฟแนวโน้มผู้รับบริการรายเดือน -->
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-medical-100 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="font-display font-bold text-base sm:text-lg text-slate-800">📈 แนวโน้มผู้รับบริการรายเดือน</h3>
+                <p id="reg-chart-subtitle" class="text-xs text-slate-500">เรียงตามรอบปีงบประมาณ (ต.ค. – ก.ย.)</p>
+              </div>
+              <button type="button" id="reg-download-png-btn" class="min-h-[40px] px-3 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 shrink-0">
+                📥 PNG
+              </button>
+            </div>
+            <div class="relative w-full h-[270px] sm:h-[320px]">
+              <canvas id="reg-monthly-chart"></canvas>
+              <div id="reg-chart-empty" class="hidden absolute inset-0 flex items-center justify-center text-sm text-slate-400">ไม่มีข้อมูลรายเดือนตามเงื่อนไขที่เลือก</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== NURSE TAB 2: ทะเบียนคลินิกฝากครรภ์ ANC 8 ครั้ง ===== -->
+        <div id="nurse-panel-registry" class="hidden space-y-5">
+          <!-- ผู้มารับบริการวันนี้ -->
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-emerald-200 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h3 class="font-display font-bold text-base sm:text-lg text-emerald-800 flex items-center gap-2">
+                  🩺 ผู้มารับบริการวันนี้
+                  <span id="reg-today-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">0 ราย</span>
+                </h3>
+                <p id="reg-today-sub" class="text-xs text-slate-500">รายชื่อที่บันทึกวันที่รับบริการตรงกับวันนี้</p>
+              </div>
+              <button type="button" onclick="openRegPatientModal()" class="min-h-[44px] px-4 rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-display font-bold text-sm shadow-sm">
+                + กรอกข้อมูลผู้มารับบริการ
+              </button>
+            </div>
+            <div id="reg-today-container" class="divide-y divide-emerald-100"></div>
+          </div>
+
+          <!-- วันนัดหมายที่ใกล้จะถึง -->
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-medical-100 space-y-3">
+            <div>
+              <h3 class="font-display font-bold text-base sm:text-lg text-medical-800">📅 วันนัดหมายที่ใกล้จะถึง</h3>
+              <p class="text-xs text-slate-500">แสดงเฉพาะวันนัดตั้งแต่วันนี้เป็นต้นไป (ซ่อนนัดที่มาตรวจล่วงหน้าแล้วอัตโนมัติ)</p>
+            </div>
+            <div id="reg-upcoming-container" class="space-y-2.5"></div>
+          </div>
+
+          <!-- ตารางทะเบียนรายชื่อผู้รับบริการ -->
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-medical-100 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h3 class="font-display font-bold text-base sm:text-lg text-slate-800 flex items-center gap-2 flex-wrap">
+                  📋 ทะเบียนรายชื่อผู้รับบริการ
+                  <span id="reg-table-count" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">0 รายการ</span>
+                </h3>
+                <p class="text-xs text-slate-500">เรียงลำดับจากใหม่ไปเก่า (ซิงค์ตามตัวกรองปีงบฯ/เดือนในแท็บแดชบอร์ด)</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="reg-search-input" type="text" placeholder="ค้นหา ชื่อ-สกุล หรือ HN..."
+                  class="flex-1 sm:w-52 min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+                <button type="button" id="reg-export-csv-btn" class="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold">
+                  📊 Export CSV
+                </button>
+                <button type="button" id="reg-refresh-btn" class="min-h-[44px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold border border-slate-200">
+                  🔄 รีเฟรช
+                </button>
+              </div>
+            </div>
+
+            <!-- ปุ่มกรองด่วน -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-reg-qfilter="ALL" class="reg-qfilter-btn min-h-[38px] px-3 rounded-full text-xs font-bold bg-medical-600 text-white">ทั้งหมด</button>
+              <button type="button" data-reg-qfilter="HIGH_RISK" class="reg-qfilter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">🔴 เสี่ยงสูง</button>
+              <button type="button" data-reg-qfilter="TEEN" class="reg-qfilter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">🌸 วัยรุ่น (&lt;20)</button>
+              <button type="button" data-reg-qfilter="ANC12W" class="reg-qfilter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">⏱️ ≤ 12W</button>
+              <button type="button" data-reg-qfilter="TODAY" class="reg-qfilter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">🩺 มาวันนี้</button>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[600px]">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-600 border-b">
+                    <th class="py-2.5 px-2.5 text-center w-12">ลำดับ</th>
+                    <th class="py-2.5 px-3">ชื่อ - สกุล / HN</th>
+                    <th class="py-2.5 px-2 text-center">อายุ</th>
+                    <th class="py-2.5 px-3">ความเสี่ยง</th>
+                    <th class="py-2.5 px-2.5">ครบ 37 wk</th>
+                    <th class="py-2.5 px-3 text-center">การจัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="reg-table-body" class="divide-y divide-slate-100">
+                  <tr><td colspan="6" class="text-center py-6 text-slate-400">กำลังโหลดข้อมูลทะเบียน...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== NURSE TAB 3: คัดกรองเชิงรุก อสม. & คิว Fast Track ===== -->
+        <div id="nurse-panel-proactive" class="hidden space-y-5">
+          <!-- Summary KPI Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm">
+              <span class="text-xs text-slate-500 block">เคสทั้งหมด</span>
+              <strong id="kpi-total" class="font-display text-2xl text-slate-800">0</strong>
+            </div>
+            <div class="bg-red-50 rounded-2xl p-4 border border-red-200 shadow-sm">
+              <span class="text-xs text-red-700 block font-semibold">เร่งด่วน (สีแดง)</span>
+              <strong id="kpi-red" class="font-display text-2xl text-red-600">0</strong>
+            </div>
+            <div class="bg-softgreen-50 rounded-2xl p-4 border border-softgreen-200 shadow-sm">
+              <span class="text-xs text-softgreen-600 block font-semibold">ฝากครรภ์ &lt; 12 สัปดาห์</span>
+              <strong id="kpi-success" class="font-display text-2xl text-softgreen-600">0</strong>
+            </div>
+            <div class="bg-medical-50 rounded-2xl p-4 border border-medical-200 shadow-sm">
+              <span class="text-xs text-medical-700 block font-semibold">อัตราสำเร็จ (%)</span>
+              <strong id="kpi-rate" class="font-display text-2xl text-medical-700">0%</strong>
+            </div>
+          </div>
+
+          <!-- Filter, Refresh & Research Export -->
+          <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-sm font-semibold text-slate-600">ตัวกรอง:</span>
+              <select id="nurse-filter" class="min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-base">
+                <option value="ALL">แสดงทุกเคส</option>
+                <option value="RED">🔴 เฉพาะเคสเร่งด่วน (10-12+ สัปดาห์ / เสี่ยงสูง)</option>
+                <option value="PENDING">⏳ ยังไม่ได้ฝากครรภ์</option>
+                <option value="DONE">✅ ฝากครรภ์แล้ว</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button id="nurse-export-btn" type="button"
+                class="min-h-[44px] px-4 rounded-xl bg-softgreen-600 text-white font-semibold hover:opacity-95 transition">
+                📊 Export รายงานวิจัย (CSV)
+              </button>
+              <button id="nurse-refresh-btn" type="button"
+                class="min-h-[44px] px-4 rounded-xl bg-medical-600 text-white font-semibold hover:bg-medical-700 transition">
+                🔄 อัปเดตเคส
+              </button>
+            </div>
+          </div>
+
+          <!-- สรุปสถิติแยกตามหมู่บ้าน / พื้นที่ -->
+          <div id="nurse-village-summary" class="hidden bg-white rounded-2xl p-4 border border-medical-100 shadow-sm space-y-2">
+            <h3 class="font-display font-bold text-base text-medical-800">📍 สรุปความครอบคลุมแยกตามหมู่บ้าน / สถานที่</h3>
+            <div id="nurse-village-table" class="overflow-x-auto"></div>
+          </div>
+
+          <!-- Case Cards List -->
+          <div id="nurse-cases-container" class="space-y-3"></div>
+        </div>
+      </div>
     </section>
 
   </main>
@@ -643,6 +908,167 @@
         <button type="submit" class="flex-1 min-h-[48px] rounded-xl bg-softgreen-600 text-white font-display font-bold">บันทึกผล ANC</button>
       </div>
     </form>
+  </div>
+
+  <!-- ==================== 4.5 ปุ่มทางลัดลอยมุมขวาล่าง (FAB) สำหรับพยาบาล ==================== -->
+  <button type="button" id="reg-fab-add" onclick="openRegPatientModal()" title="ทางลัด: กรอกข้อมูลผู้มารับบริการ (รายเก่า / รายใหม่)"
+    class="hidden fixed right-4 bottom-5 z-40 no-print bg-gradient-to-r from-medical-600 to-softgreen-600 hover:opacity-95 text-white font-display font-bold px-4 sm:px-5 min-h-[52px] rounded-full shadow-xl transition flex items-center gap-2"
+    style="margin-bottom: env(safe-area-inset-bottom);">
+    <span>➕ กรอกข้อมูลผู้รับบริการ</span>
+  </button>
+
+  <!-- ==================== 4.6 Modal บันทึก/แก้ไขทะเบียน ANC 8 ครั้ง (รายเก่า-รายใหม่ + หลายรอบ + คำนวณศุกร์) ==================== -->
+  <div id="reg-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto no-print">
+    <div class="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden border border-medical-100 my-4 max-h-[92dvh] flex flex-col">
+      <div class="bg-medical-700 text-white px-5 py-3.5 flex items-center justify-between gap-2">
+        <h3 id="reg-modal-title" class="font-display font-bold text-base sm:text-lg">📝 กรอกข้อมูลผู้มารับบริการ (รายเก่า / รายใหม่)</h3>
+        <button type="button" onclick="closeRegPatientModal()" class="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold flex items-center justify-center shrink-0">✕</button>
+      </div>
+
+      <form id="reg-edit-form" class="p-4 sm:p-5 space-y-5 overflow-y-auto flex-1">
+        <input type="hidden" id="reg-edit-row-index" />
+
+        <!-- กล่องค้นหารายเก่า / สลับโหมดรายใหม่ -->
+        <div id="reg-quick-search-box" class="bg-medical-50 border border-medical-200 rounded-xl p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="reg-mode-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-medical-600 text-white">✨ รายใหม่ (ลงทะเบียนใหม่)</span>
+              <span id="reg-mode-desc" class="text-xs text-slate-600">ค้นหารายเก่าด้วย HN/ชื่อด้านล่าง หรือกรอกข้อมูลเพื่อลงทะเบียนรายใหม่</span>
+            </div>
+            <button type="button" id="reg-switch-new-btn" onclick="switchRegModalToNewMode()" class="hidden text-xs font-bold px-2.5 py-1 rounded-lg bg-white text-medical-700 border border-medical-300">
+              ➕ เปลี่ยนเป็นลงทะเบียนครรภ์ใหม่
+            </button>
+          </div>
+          <div class="relative">
+            <input id="reg-quick-search-input" type="text" autocomplete="off" placeholder="🔍 ค้นหารายเก่าด้วย HN หรือ ชื่อ-สกุล เพื่อบันทึกครั้งถัดไป (ไม่สร้างแถวซ้ำ)..."
+              class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-medical-300 bg-white outline-none focus:border-medical-500" />
+            <div id="reg-quick-search-results" class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto z-30 divide-y divide-slate-100"></div>
+          </div>
+        </div>
+
+        <!-- 1. ข้อมูลทั่วไปและประวัติครรภ์ -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+          <p class="text-xs font-bold text-slate-700">1. ข้อมูลทั่วไปและประวัติการตั้งครรภ์</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="reg-hn" class="block text-xs font-semibold text-slate-600 mb-1">HN <span class="text-red-500">*</span></label>
+              <input id="reg-hn" type="text" required class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="reg-name" class="block text-xs font-semibold text-slate-600 mb-1">ชื่อ - สกุล <span class="text-red-500">*</span></label>
+              <input id="reg-name" type="text" required class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="reg-age" class="block text-xs font-semibold text-slate-600 mb-1">อายุ (ปี)</label>
+              <input id="reg-age" type="number" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="reg-privilege" class="block text-xs font-semibold text-slate-600 mb-1">สิทธิการรักษา</label>
+              <input id="reg-privilege" type="text" value="บัตรทอง (UC)" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="reg-edd37" class="block text-xs font-semibold text-slate-600 mb-1">อายุครรภ์ครบ 37 wk</label>
+              <input id="reg-edd37" type="date" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">ประวัติการตั้งครรภ์ (G / T / P / A / L / Last Year)</label>
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              <input id="reg-g" type="text" placeholder="G" class="min-h-[42px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-center" />
+              <input id="reg-t" type="text" placeholder="T" class="min-h-[42px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-center" />
+              <input id="reg-p" type="text" placeholder="P" class="min-h-[42px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-center" />
+              <input id="reg-a" type="text" placeholder="A" class="min-h-[42px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-center" />
+              <input id="reg-l" type="text" placeholder="L" class="min-h-[42px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-center" />
+              <input id="reg-last-year" type="text" placeholder="Last(Yr)" class="min-h-[42px] px-2 py-1 rounded-lg border border-slate-300 bg-white text-center" />
+            </div>
+          </div>
+
+          <!-- ภาวะเสี่ยง -->
+          <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="reg-chk-risk" type="checkbox" class="w-5 h-5 accent-rose-600" />
+              <span class="text-sm font-semibold text-slate-700">มีภาวะเสี่ยง (High Risk)</span>
+            </label>
+            <div id="reg-risk-box" class="hidden space-y-2 pt-1">
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="appendRegRiskTag('อายุ < 17 ปี')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">อายุ &lt; 17 ปี</button>
+                <button type="button" onclick="appendRegRiskTag('อายุ ≥ 35 ปี')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">อายุ ≥ 35 ปี</button>
+                <button type="button" onclick="appendRegRiskTag('Previous C/S')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">Previous C/S</button>
+                <button type="button" onclick="appendRegRiskTag('เบาหวาน (GDM/Overt DM)')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">เบาหวาน</button>
+                <button type="button" onclick="appendRegRiskTag('โลหิตจาง (Anemia)')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">โลหิตจาง</button>
+                <button type="button" onclick="appendRegRiskTag('ติดเชื้อ (HIV/VDRL/ซิฟิลิส)')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">ติดเชื้อ</button>
+              </div>
+              <input id="reg-risk-text" type="text" placeholder="ระบุรายละเอียดภาวะเสี่ยง..." class="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-rose-300 outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. ประวัติ ANC 8 ครั้ง (สร้างด้วย JS) -->
+        <div class="space-y-3">
+          <p class="text-xs font-bold text-slate-700">2. บันทึกการตรวจและกิจกรรม ANC คุณภาพ 8 ครั้ง (รองรับหลายรอบ &amp; คำนวณวันศุกร์อัตโนมัติ)</p>
+          <div id="reg-visits-container" class="space-y-3"></div>
+        </div>
+
+        <!-- 3. หมายเหตุ -->
+        <div>
+          <label for="reg-note" class="block text-xs font-semibold text-slate-600 mb-1">หมายเหตุ / หน่วยบริการต้นทาง (รพ.สต.)</label>
+          <input id="reg-note" type="text" placeholder="เช่น รพ.สต.บ้านหัน" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 sticky bottom-0 bg-white pb-1">
+          <button type="button" id="reg-modal-print-btn" onclick="printCurrentRegPatient()" class="hidden min-h-[44px] px-4 rounded-xl bg-slate-700 text-white text-sm font-semibold">
+            🖨️ พิมพ์ A4
+          </button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" onclick="closeRegPatientModal()" class="min-h-[44px] px-4 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">ยกเลิก</button>
+            <button type="submit" id="reg-save-btn" class="min-h-[44px] px-5 rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-display font-bold text-sm shadow-sm">
+              💾 บันทึกข้อมูล
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 4.7 พื้นที่พิมพ์ใบประวัติ A4 ==================== -->
+  <div id="reg-print-area" class="hidden font-sans">
+    <div style="border-bottom: 2px solid #1e293b; padding-bottom: 6px; margin-bottom: 8px; text-align: center;">
+      <h2 style="font-size: 16px; font-weight: bold; margin: 0;">แบบบันทึกข้อมูลการฝากครรภ์ (ANC คุณภาพ 8 ครั้ง)</h2>
+      <p style="font-size: 12px; color: #475569; margin: 2px 0 0 0;">กลุ่มงานบริการด้านปฐมภูมิและองค์รวม โรงพยาบาลโนนศิลา จังหวัดขอนแก่น</p>
+    </div>
+    <div style="border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; font-size: 11px; line-height: 1.5; background-color: #f8fafc;">
+      <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
+        <span style="width:40%;"><strong>ชื่อ-สกุล:</strong> <span id="rp-name">-</span></span>
+        <span style="width:30%;"><strong>HN:</strong> <span id="rp-hn">-</span></span>
+        <span style="width:30%;"><strong>อายุ:</strong> <span id="rp-age">-</span> ปี</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; margin-bottom:3px;">
+        <span style="width:40%;"><strong>สิทธิการรักษา:</strong> <span id="rp-priv">-</span></span>
+        <span style="width:30%;"><strong>ครบ 37 wk:</strong> <span id="rp-edd">-</span></span>
+        <span style="width:30%;"><strong>ภาวะเสี่ยง:</strong> <span id="rp-risk" style="font-weight:bold; color:#991b1b;">-</span></span>
+      </div>
+      <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; padding-top:3px;">
+        <span style="width:40%;"><strong>สูติกรรม (G T P A L):</strong> <span id="rp-gtpal">-</span></span>
+        <span style="width:30%;"><strong>Last(Year):</strong> <span id="rp-last">-</span></span>
+        <span style="width:30%;"><strong>หน่วยบริการ/หมายเหตุ:</strong> <span id="rp-note">-</span></span>
+      </div>
+    </div>
+    <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
+      <thead>
+        <tr style="background:#f1f5f9; text-align:center;">
+          <th style="border:1px solid #64748b; padding:4px; width:40px;">ครั้งที่</th>
+          <th style="border:1px solid #64748b; padding:4px; width:140px; text-align:left;">ช่วงอายุครรภ์</th>
+          <th style="border:1px solid #64748b; padding:4px; width:85px;">วันที่รับบริการ</th>
+          <th style="border:1px solid #64748b; padding:4px; text-align:left;">กิจกรรม / การให้บริการ</th>
+          <th style="border:1px solid #64748b; padding:4px; width:85px;">วันนัดหมาย</th>
+        </tr>
+      </thead>
+      <tbody id="rp-visits-body"></tbody>
+    </table>
   </div>
 
   <!-- ==================== 5. Loading & Toast ==================== -->
