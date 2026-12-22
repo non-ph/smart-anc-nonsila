@@ -29,6 +29,7 @@ const STATE = {
   nurseCasesCache: [],
   regPatients: [],
   regFiltered: [],
+  regRenderLimit: 40,
   regQuickFilter: 'ALL',
   regCurrentPatient: null,
   regLoaded: false
@@ -2127,7 +2128,7 @@ function bindNurseUnifiedEvents() {
     btnRefresh.addEventListener('click', async () => {
       showLoading(true);
       try {
-        await Promise.all([loadRegDashboardStats(), loadRegPatients()]);
+        await Promise.all([loadRegPatients(true), loadRegDashboardStats()]);
         showToast('รีเฟรชข้อมูลทะเบียนเรียบร้อยแล้ว', 'success');
       } finally {
         showLoading(false);
@@ -2518,7 +2519,23 @@ function getRegPatientAllVisitDates(p) {
   return arr;
 }
 
-async function loadRegPatients() {
+async function loadRegPatients(forceRefresh = false) {
+  // Stale-While-Revalidate: แสดงข้อมูลจากแคชในเครื่องทันที (<0.1 วิ) ระหว่างรอข้อมูลสดจากเซิร์ฟเวอร์
+  if (!forceRefresh && STATE.regPatients.length === 0) {
+    try {
+      const cachedRaw = sessionStorage.getItem('ANC_REG_PATIENTS_CACHE_V1');
+      if (cachedRaw) {
+        const cachedList = JSON.parse(cachedRaw);
+        if (Array.isArray(cachedList) && cachedList.length > 0) {
+          STATE.regPatients = cachedList;
+          renderRegTodayVisits();
+          renderRegUpcomingAppointments();
+          filterRegPatients();
+        }
+      }
+    } catch (e) {}
+  }
+
   try {
     let res;
     if (STATE.isDemoMode) {
@@ -2546,7 +2563,8 @@ async function loadRegPatients() {
       res = await callBackend({
         action: 'getRegistryPatients',
         nurseUserId: STATE.userId,
-        nursePin: STATE.nursePin || ''
+        nursePin: STATE.nursePin || '',
+        forceRefresh: Boolean(forceRefresh)
       });
     }
 
@@ -2557,6 +2575,9 @@ async function loadRegPatients() {
       return;
     }
     STATE.regPatients = res.patients || [];
+    try {
+      sessionStorage.setItem('ANC_REG_PATIENTS_CACHE_V1', JSON.stringify(STATE.regPatients));
+    } catch (e) {}
     renderRegTodayVisits();
     renderRegUpcomingAppointments();
     filterRegPatients();
@@ -2718,6 +2739,12 @@ function filterRegPatients() {
   // เรียงจากใหม่ไปเก่า (ลำดับมากไปน้อย / แถวล่าสุดขึ้นก่อน)
   filtered.sort((a, b) => (Number(b.no) || b.rowIndex) - (Number(a.no) || a.rowIndex));
   STATE.regFiltered = filtered;
+  STATE.regRenderLimit = 40;
+  renderRegTable();
+}
+
+function loadMoreRegTable() {
+  STATE.regRenderLimit = (STATE.regRenderLimit || 40) + 40;
   renderRegTable();
 }
 
@@ -2733,7 +2760,11 @@ function renderRegTable() {
     return;
   }
 
-  tbody.innerHTML = STATE.regFiltered.map(p => {
+  const limit = STATE.regRenderLimit || 40;
+  const visibleRows = STATE.regFiltered.slice(0, limit);
+  const remaining = STATE.regFiltered.length - visibleRows.length;
+
+  const rowsHtml = visibleRows.map(p => {
     const highRisk = isRegHighRisk(p.risk);
     const visitsCount = getRegPatientAllVisitDates(p).length;
     const riskBadge = highRisk
@@ -2763,6 +2794,17 @@ function renderRegTable() {
       </tr>
     `;
   }).join('');
+
+  const loadMoreRow = remaining > 0
+    ? `<tr><td colspan="6" class="py-3 text-center bg-slate-50">
+        <button type="button" onclick="loadMoreRegTable()"
+          class="min-h-[42px] px-5 rounded-xl bg-white hover:bg-medical-50 text-medical-700 border border-medical-300 text-xs sm:text-sm font-bold shadow-xs">
+          ⬇️ แสดงเพิ่มเติม (+${Math.min(40, remaining)} จากอีก ${remaining} รายการ)
+        </button>
+      </td></tr>`
+    : '';
+
+  tbody.innerHTML = rowsHtml + loadMoreRow;
 }
 
 function exportRegPatientsCSV() {
