@@ -879,13 +879,13 @@ function renderNurseAccessGate(accessStatus, message) {
               <input id="reg-nurse-dept" type="text" list="dept-suggestions" required value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา" placeholder="เลือกหรือพิมพ์ชื่อ รพ.สต."
                 class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
               <datalist id="dept-suggestions">
-                <option value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา"></option>
-                <option value="รพ.สต.บ้านหัน"></option>
-                <option value="รพ.สต.โนนแดง"></option>
-                <option value="รพ.สต.บ้านขาม"></option>
-                <option value="รพ.สต.เปือยใหญ่"></option>
-                <option value="รพ.สต.หนองปลาหมอ"></option>
-                <option value="รพ.สต.โนนศิลา"></option>
+                <option value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา (77652)"></option>
+                <option value="รพ.สต.โนนแดง (04480)"></option>
+                <option value="รพ.สต.โนนศิลา (04475)"></option>
+                <option value="รพ.สต.บ้านวังยาว (04476)"></option>
+                <option value="รพ.สต.บ้านหัน (04477)"></option>
+                <option value="รพ.สต.เปือยใหญ่ (04478)"></option>
+                <option value="รพ.สต.หนองปลาหมอ (04479)"></option>
               </datalist>
             </div>
             <div>
@@ -3363,13 +3363,88 @@ function triggerRegPrint() {
 // 12. POSTPARTUM CARE MODULE (ระบบเยี่ยมหลังคลอด 3 ครั้ง + สิทธิ์ รพ.สต. / อสม. / คุณแม่)
 // ============================================================================
 
+const NONSILA_PCU_VILLAGES = [
+  // รพ.สต.โนนแดง (04480) - ต.โนนแดง
+  { moo: '01', name: 'โนนแดงใหญ่', tambon: 'โนนแดง', pcuCode: '04480', pcu: 'รพ.สต.โนนแดง' },
+  { moo: '02', name: 'โนนแดงน้อย', tambon: 'โนนแดง', pcuCode: '04480', pcu: 'รพ.สต.โนนแดง' },
+  { moo: '03', name: 'หนองทุ่ม', tambon: 'โนนแดง', pcuCode: '04480', pcu: 'รพ.สต.โนนแดง' },
+  { moo: '04', name: 'โนนรัง', tambon: 'โนนแดง', pcuCode: '04480', pcu: 'รพ.สต.โนนแดง' },
+  { moo: '05', name: 'หนองหว้า', tambon: 'โนนแดง', pcuCode: '04480', pcu: 'รพ.สต.โนนแดง' },
+  { moo: '06', name: 'สระบัว', tambon: 'โนนแดง', pcuCode: '04480', pcu: 'รพ.สต.โนนแดง' },
+  { moo: '07', name: 'ดู่น้อย', tambon: 'โนนแดง', pcuCode: '04480', pcu: 'รพ.สต.โนนแดง' },
+  // รพ.สต.โนนศิลา (04475) - ต.โนนศิลา
+  { moo: '01', name: 'โนนศิลา', tambon: 'โนนศิลา', pcuCode: '04475', pcu: 'รพ.สต.โนนศิลา' },
+  { moo: '02', name: 'เหล่าโนนคูณ', tambon: 'โนนศิลา', pcuCode: '04475', pcu: 'รพ.สต.โนนศิลา' },
+  { moo: '03', name: 'นานิคม', tambon: 'โนนศิลา', pcuCode: '04475', pcu: 'รพ.สต.โนนศิลา' },
+  { moo: '04', name: 'ขอนสัก', tambon: 'โนนศิลา', pcuCode: '04475', pcu: 'รพ.สต.โนนศิลา' },
+  { moo: '05', name: 'ตอประดู่', tambon: 'โนนศิลา', pcuCode: '04475', pcu: 'รพ.สต.โนนศิลา' },
+  { moo: '06', name: 'ระหอกโพธิ์', tambon: 'โนนศิลา', pcuCode: '04475', pcu: 'รพ.สต.โนนศิลา' },
+  { moo: '07', name: 'หลุบคา', tambon: 'โนนศิลา', pcuCode: '04475', pcu: 'รพ.สต.โนนศิลา' },
+  // รพ.สต.บ้านวังยาว (04476) - ต.บ้านหัน
+  { moo: '05', name: 'วังยาว', tambon: 'บ้านหัน', pcuCode: '04476', pcu: 'รพ.สต.บ้านวังยาว' },
+  { moo: '06', name: 'หนองขี้เห็น', tambon: 'บ้านหัน', pcuCode: '04476', pcu: 'รพ.สต.บ้านวังยาว' },
+  { moo: '08', name: 'หนองน้ำขุ่นเหนือ', tambon: 'บ้านหัน', pcuCode: '04476', pcu: 'รพ.สต.บ้านวังยาว' },
+  { moo: '09', name: 'หนองน้ำขุ่นใต้', tambon: 'บ้านหัน', pcuCode: '04476', pcu: 'รพ.สต.บ้านวังยาว' },
+  { moo: '10', name: 'หนองแวง', tambon: 'บ้านหัน', pcuCode: '04476', pcu: 'รพ.สต.บ้านวังยาว' },
+  { moo: '14', name: 'กุดหลง', tambon: 'บ้านหัน', pcuCode: '04476', pcu: 'รพ.สต.บ้านวังยาว' },
+  { moo: '16', name: 'หนองน้ำขุ่นเหนือ', tambon: 'บ้านหัน', pcuCode: '04476', pcu: 'รพ.สต.บ้านวังยาว' },
+  // รพ.สต.บ้านหัน (04477) - ต.บ้านหัน
+  { moo: '01', name: 'หัน', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  { moo: '02', name: 'ถนนงาม', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  { moo: '03', name: 'หนองไฮ', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  { moo: '04', name: 'ห้วยแคน', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  { moo: '07', name: 'ห้างข้าว', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  { moo: '11', name: 'หนองไฮน้อย', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  { moo: '12', name: 'หนองแวงน้อย', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  { moo: '13', name: 'หนองทุ่ม', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  { moo: '15', name: 'ดอนกู่', tambon: 'บ้านหัน', pcuCode: '04477', pcu: 'รพ.สต.บ้านหัน' },
+  // รพ.สต.เปือยใหญ่ (04478) - ต.เปือยใหญ่
+  { moo: '01', name: 'เปือยใหญ่', tambon: 'เปือยใหญ่', pcuCode: '04478', pcu: 'รพ.สต.เปือยใหญ่' },
+  { moo: '02', name: 'เปือยใหญ่', tambon: 'เปือยใหญ่', pcuCode: '04478', pcu: 'รพ.สต.เปือยใหญ่' },
+  { moo: '03', name: 'เก่าน้อย', tambon: 'เปือยใหญ่', pcuCode: '04478', pcu: 'รพ.สต.เปือยใหญ่' },
+  { moo: '04', name: 'นาโพธิ์', tambon: 'เปือยใหญ่', pcuCode: '04478', pcu: 'รพ.สต.เปือยใหญ่' },
+  { moo: '05', name: 'ชาด', tambon: 'เปือยใหญ่', pcuCode: '04478', pcu: 'รพ.สต.เปือยใหญ่' },
+  { moo: '06', name: 'หัวฝาย', tambon: 'เปือยใหญ่', pcuCode: '04478', pcu: 'รพ.สต.เปือยใหญ่' },
+  { moo: '07', name: 'หนองบ่อ', tambon: 'เปือยใหญ่', pcuCode: '04478', pcu: 'รพ.สต.เปือยใหญ่' },
+  { moo: '08', name: 'สว่าง', tambon: 'เปือยใหญ่', pcuCode: '04478', pcu: 'รพ.สต.เปือยใหญ่' },
+  // รพ.สต.หนองปลาหมอ (04479) - ต.หนองปลาหมอ
+  { moo: '01', name: 'หนองกุง', tambon: 'หนองปลาหมอ', pcuCode: '04479', pcu: 'รพ.สต.หนองปลาหมอ' },
+  { moo: '02', name: 'ศรีสง่า', tambon: 'หนองปลาหมอ', pcuCode: '04479', pcu: 'รพ.สต.หนองปลาหมอ' },
+  { moo: '03', name: 'หนองกุง', tambon: 'หนองปลาหมอ', pcuCode: '04479', pcu: 'รพ.สต.หนองปลาหมอ' },
+  { moo: '04', name: 'ห้วยเสียว', tambon: 'หนองปลาหมอ', pcuCode: '04479', pcu: 'รพ.สต.หนองปลาหมอ' },
+  { moo: '05', name: 'ผักหวาน', tambon: 'หนองปลาหมอ', pcuCode: '04479', pcu: 'รพ.สต.หนองปลาหมอ' },
+  { moo: '06', name: 'หนองปลาหมอ', tambon: 'หนองปลาหมอ', pcuCode: '04479', pcu: 'รพ.สต.หนองปลาหมอ' },
+  { moo: '07', name: 'หนองปลาหมอ', tambon: 'หนองปลาหมอ', pcuCode: '04479', pcu: 'รพ.สต.หนองปลาหมอ' },
+  { moo: '08', name: 'ผักหวาน', tambon: 'หนองปลาหมอ', pcuCode: '04479', pcu: 'รพ.สต.หนองปลาหมอ' }
+];
+
+function populateNonsilaVillageDatalist() {
+  const dl = document.getElementById('nonsila-villages-list');
+  if (!dl) return;
+  dl.innerHTML = NONSILA_PCU_VILLAGES.map(v =>
+    `<option value="ม.${v.moo} บ้าน${v.name} ต.${v.tambon} (${v.pcu})"></option>`
+  ).join('');
+}
+
+function matchVillageToPcu(villageText, selectedPcu) {
+  if (!selectedPcu) return true;
+  const txt = String(villageText || '').trim();
+  if (!txt) return false;
+  if (txt.includes(selectedPcu)) return true;
+  // จับคู่จากชื่อหมู่บ้านในเขตรับผิดชอบของ รพ.สต. นั้น
+  return NONSILA_PCU_VILLAGES.some(v => v.pcu === selectedPcu && (txt.includes(v.name) || txt.includes(v.pcuCode)));
+}
+
 function bindPostpartumEvents() {
+  populateNonsilaVillageDatalist();
   const searchEl = document.getElementById('pp-search-input');
+  const pcuFilterEl = document.getElementById('pp-pcu-filter');
   const exportBtn = document.getElementById('pp-export-csv-btn');
   const refreshBtn = document.getElementById('pp-refresh-btn');
   const ppForm = document.getElementById('pp-edit-form');
 
   if (searchEl) searchEl.addEventListener('input', renderPostpartumList);
+  if (pcuFilterEl) pcuFilterEl.addEventListener('change', renderPostpartumList);
   if (exportBtn) exportBtn.addEventListener('click', exportPostpartumCSV);
   if (refreshBtn) {
     refreshBtn.addEventListener('click', async () => {
@@ -3515,7 +3590,9 @@ function renderPostpartumList() {
   if (!box) return;
 
   const q = ((document.getElementById('pp-search-input') || {}).value || '').trim().toLowerCase();
+  const selPcu = ((document.getElementById('pp-pcu-filter') || {}).value || '').trim();
   const filtered = (STATE.ppCases || []).filter(c => {
+    if (selPcu && !matchVillageToPcu(c.village, selPcu)) return false;
     if (q) {
       const hay = `${c.motherName || ''} ${c.hn || ''} ${c.village || ''} ${c.postpartumRisks || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
