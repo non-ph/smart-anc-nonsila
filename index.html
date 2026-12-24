@@ -1157,9 +1157,26 @@
               <input id="reg-privilege" type="text" value="บัตรทอง (UC)" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
             </div>
             <div>
-              <label for="reg-edd37" class="block text-xs font-semibold text-slate-600 mb-1">อายุครรภ์ครบ 37 wk</label>
-              <input id="reg-edd37" type="date" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+              <label for="reg-lmp" class="block text-xs font-semibold text-slate-600 mb-1">LMP (ประจำเดือนครั้งสุดท้าย — คำนวณอัตโนมัติ)</label>
+              <input id="reg-lmp" type="date" onchange="syncRegPregnancyDates('lmp')" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-medical-300 bg-white outline-none" />
             </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="reg-edc" class="block text-xs font-semibold text-slate-600 mb-1">กำหนดคลอด (EDC 40 wk)</label>
+              <input id="reg-edc" type="date" onchange="syncRegPregnancyDates('edc')" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-medical-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="reg-edd37" class="block text-xs font-semibold text-slate-600 mb-1">อายุครรภ์ครบ 37 wk <span class="text-medical-600">(บันทึกลงทะเบียน)</span></label>
+              <input id="reg-edd37" type="date" onchange="syncRegPregnancyDates('edd37')" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+          </div>
+
+          <!-- แถบสรุปอายุครรภ์ปัจจุบัน & ครบกำหนด 12W อัตโนมัติ -->
+          <div id="reg-ga-summary" class="hidden bg-medical-50 border border-medical-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>🤰 อายุครรภ์ปัจจุบัน: <strong id="reg-ga-current-text" class="text-medical-800 text-sm">-</strong></span>
+            <span>⏱️ ครบกำหนดฝากครรภ์แรก (&lt;12W): <strong id="reg-ga-12w-text" class="text-emerald-700">-</strong></span>
           </div>
 
           <div>
@@ -1440,6 +1457,6 @@
   <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] px-4 py-3 rounded-xl shadow-lg text-white font-medium text-center text-base transition"></div>
 
   <datalist id="nonsila-villages-list"></datalist>
-  <script src="app.js?v=20261224-6"></script>
+  <script src="app.js?v=20261224-7"></script>
 </body>
 </html>

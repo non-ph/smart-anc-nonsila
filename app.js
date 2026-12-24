@@ -3196,6 +3196,12 @@ function resetRegFormFields() {
   if (form) form.reset();
   document.getElementById('reg-edit-row-index').value = '';
   document.getElementById('reg-privilege').value = 'บัตรทอง (UC)';
+  const lmpEl = document.getElementById('reg-lmp');
+  const edcEl = document.getElementById('reg-edc');
+  const gaBox = document.getElementById('reg-ga-summary');
+  if (lmpEl) lmpEl.value = '';
+  if (edcEl) edcEl.value = '';
+  if (gaBox) gaBox.classList.add('hidden');
   document.getElementById('reg-chk-risk').checked = false;
   document.getElementById('reg-risk-box').classList.add('hidden');
   document.getElementById('reg-risk-text').value = '';
@@ -3256,6 +3262,7 @@ function openRegEditModal(rowIndex) {
   document.getElementById('reg-age').value = p.age || '';
   document.getElementById('reg-privilege').value = p.privilege || 'บัตรทอง (UC)';
   document.getElementById('reg-edd37').value = regDateToIso(p.edd37wk);
+  syncRegPregnancyDates('edd37');
   document.getElementById('reg-g').value = p.gravida || '';
   document.getElementById('reg-t').value = p.term || '';
   document.getElementById('reg-p').value = p.preterm || '';
@@ -3381,6 +3388,13 @@ function transferProactiveCaseToRegistry(cacheIdx) {
     gaDays: Math.max(0, Math.min(6, rawD))
   };
   document.getElementById('reg-name').value = c.patientName || '';
+  if (c.lmpDate) {
+    const lmpIso = regDateToIso(c.lmpDate);
+    if (lmpIso) {
+      document.getElementById('reg-lmp').value = lmpIso;
+      syncRegPregnancyDates('lmp');
+    }
+  }
   const noteParts = [];
   if (c.village) noteParts.push(c.village);
   if (c.appointmentPlace) noteParts.push(c.appointmentPlace);
@@ -4269,4 +4283,51 @@ function findLinkedAncForPostpartum(c) {
     stagesDone,
     ancRisk: p.risk || 'ปกติ'
   };
+}
+
+
+/**
+ * ซิงค์คำนวณ 3 ช่องอัตโนมัติในฟอร์มกรอกฝากครรภ์: LMP ↔ กำหนดคลอด (EDC 40 wk) ↔ ครบ 37 wk + แสดง GA ปัจจุบัน
+ */
+function syncRegPregnancyDates(source) {
+  const lmpEl = document.getElementById('reg-lmp');
+  const edcEl = document.getElementById('reg-edc');
+  const edd37El = document.getElementById('reg-edd37');
+  const gaBox = document.getElementById('reg-ga-summary');
+  const gaTxt = document.getElementById('reg-ga-current-text');
+  const d12Txt = document.getElementById('reg-ga-12w-text');
+  if (!lmpEl || !edcEl || !edd37El) return;
+
+  let lmpDate = null;
+  if (source === 'lmp' && lmpEl.value) {
+    lmpDate = parseFlexibleDate(lmpEl.value);
+  } else if (source === 'edc' && edcEl.value) {
+    const edc = parseFlexibleDate(edcEl.value);
+    if (edc) {
+      lmpDate = new Date(edc.getTime());
+      lmpDate.setDate(lmpDate.getDate() - 280);
+    }
+  } else if (source === 'edd37' && edd37El.value) {
+    const g37 = parseFlexibleDate(edd37El.value);
+    if (g37) {
+      lmpDate = new Date(g37.getTime());
+      lmpDate.setDate(lmpDate.getDate() - 259);
+    }
+  }
+
+  if (!lmpDate) {
+    if (gaBox) gaBox.classList.add('hidden');
+    return;
+  }
+
+  const ga = calculateGestationalAge(toISODate(lmpDate));
+  if (source !== 'lmp') lmpEl.value = toISODate(lmpDate);
+  if (source !== 'edc') edcEl.value = ga.edc || '';
+  if (source !== 'edd37') edd37El.value = ga.ga37 || '';
+
+  if (gaBox && gaTxt && d12Txt) {
+    gaTxt.textContent = ga.hasLmp ? ga.gaDisplay : '-';
+    d12Txt.textContent = ga.deadline12W ? formatThaiDate(ga.deadline12W) : '-';
+    gaBox.classList.remove('hidden');
+  }
 }
