@@ -25,7 +25,8 @@ const STATE = {
   pdpaAccepted: false,
   nursePin: '',
   nurseAuthorized: false,
-  nurseTab: 'dashboard', // 'dashboard' | 'registry' | 'proactive'
+  staffScope: null,
+  nurseTab: 'dashboard', // 'dashboard' | 'registry' | 'proactive' | 'postpartum'
   nurseCasesCache: [],
   regPatients: [],
   regFiltered: [],
@@ -782,6 +783,7 @@ async function loadNurseCases() {
     if (authWrap) authWrap.classList.remove('hidden');
     if (fabBtn && STATE.role === 'nurse') fabBtn.classList.remove('hidden');
 
+    if (res.staffScope) applyStaffScopeUI(res.staffScope);
     STATE.nurseCasesCache = res.cases || [];
     updateNurseKPIs(STATE.nurseCasesCache);
     renderVillageSummary(STATE.nurseCasesCache);
@@ -2819,12 +2821,28 @@ function renderRegTable() {
       ? `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">${escapeHtml(p.risk)}</span>`
       : `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">ปกติ</span>`;
 
+    // ตรวจสอบว่าคุณแม่รายนี้คลอดและเข้าสู่ระบบเยี่ยมหลังคลอดแล้วหรือยัง (เชื่อมโยง 2 ทาง)
+    const linkedPp = findLinkedPostpartumForAnc(p);
+    const ppDoneCount = linkedPp ? [linkedPp.visit1Date, linkedPp.visit2Date, linkedPp.visit3Date].filter(Boolean).length : 0;
+    const ppStatusBadge = linkedPp
+      ? `<span class="inline-block ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">👶 คลอดแล้ว (เยี่ยม ${ppDoneCount}/3)</span>`
+      : '';
+    const ppActionBtn = linkedPp
+      ? `<button type="button" onclick="openPostpartumEditModal(${linkedPp.rowIndex})" title="ดู/บันทึกเยี่ยมหลังคลอด 3 ครั้ง"
+          class="min-h-[36px] px-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold mr-1">
+          👶 เยี่ยม ${ppDoneCount}/3
+        </button>`
+      : `<button type="button" onclick="transferAncToPostpartum(${p.rowIndex})" title="บันทึกคลอด & ส่งต่อเยี่ยมหลังคลอด 3 ครั้ง"
+          class="min-h-[36px] px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold mr-1">
+          👶 คลอด
+        </button>`;
+
     return `
       <tr class="hover:bg-medical-50/40 transition">
         <td class="py-2.5 px-2.5 text-center font-bold text-slate-600">${escapeHtml(String(p.no || '-'))}</td>
         <td class="py-2.5 px-3">
-          <div class="font-bold text-slate-800">${escapeHtml(p.name)}</div>
-          <div class="text-xs text-slate-500">HN: ${escapeHtml(p.hn || '-')} • ตรวจแล้ว ${visitsCount} รอบ</div>
+          <div class="font-bold text-slate-800 flex items-center flex-wrap gap-1">${escapeHtml(p.name)}${ppStatusBadge}</div>
+          <div class="text-xs text-slate-500">HN: ${escapeHtml(p.hn || '-')} • ตรวจแล้ว ${visitsCount} รอบ${p.note ? ' • ' + escapeHtml(p.note) : ''}</div>
         </td>
         <td class="py-2.5 px-2 text-center font-semibold text-slate-700">${escapeHtml(String(p.age || '-'))}</td>
         <td class="py-2.5 px-3">${riskBadge}</td>
@@ -2834,10 +2852,7 @@ function renderRegTable() {
             class="min-h-[36px] px-2.5 rounded-lg bg-medical-50 hover:bg-medical-100 text-medical-700 border border-medical-200 text-xs font-bold mr-1">
             ✏️ แก้ไข
           </button>
-          <button type="button" onclick="transferAncToPostpartum(${p.rowIndex})" title="บันทึกคลอด & ส่งต่อเยี่ยมหลังคลอด 3 ครั้ง"
-            class="min-h-[36px] px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold mr-1">
-            👶 คลอด
-          </button>
+          ${ppActionBtn}
           <button type="button" onclick="printRegPatientRow(${p.rowIndex})"
             class="min-h-[36px] px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold">
             🖨️
@@ -3564,8 +3579,11 @@ async function loadPostpartumCases() {
     }
     STATE.ppLoaded = true;
     STATE.ppCases = res.cases || [];
+    if (res.staffScope) applyStaffScopeUI(res.staffScope);
     renderPostpartumKPIs();
     renderPostpartumList();
+    // อัปเดตป้าย "👶 คลอดแล้ว" ในตารางทะเบียน ANC 8 ครั้งให้ซิงค์กัน
+    if (STATE.regFiltered && STATE.regFiltered.length > 0) renderRegTable();
   } catch (err) {
     console.error('loadPostpartumCases error:', err);
   }
@@ -3631,6 +3649,17 @@ function renderPostpartumList() {
 
     const nextRound = !c.visit1Date ? 1 : (!c.visit2Date ? 2 : (!c.visit3Date ? 3 : 0));
 
+    // แถบเชื่อมโยงประวัติการฝากครรภ์ (ANC 8 ครั้ง)
+    const ancInfo = c.ancSummary || findLinkedAncForPostpartum(c);
+    const ancLinkBar = ancInfo
+      ? `<div class="bg-medical-50/70 border border-medical-100 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="text-medical-800">
+            🏥 <strong>เชื่อมโยง ANC:</strong> ${escapeHtml(ancInfo.gtpal || '')} • ฝากครรภ์ <strong>${ancInfo.stagesDone || 0}/8 ครั้ง</strong> • ความเสี่ยง ANC: <strong>${escapeHtml(ancInfo.ancRisk || 'ปกติ')}</strong>
+          </span>
+          ${ancInfo.rowIndex ? `<button type="button" onclick="openRegEditModal(${ancInfo.rowIndex})" class="px-2.5 py-1 rounded-lg bg-white hover:bg-medical-100 text-medical-700 border border-medical-200 font-bold shrink-0">📋 ดูประวัติ ANC</button>` : ''}
+        </div>`
+      : '';
+
     return `
       <div class="bg-white rounded-2xl p-4 border ${c.isHighRisk ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'} shadow-xs space-y-3">
         <div class="flex flex-wrap items-start justify-between gap-2">
@@ -3648,6 +3677,8 @@ function renderPostpartumList() {
           </div>
           ${riskBadge}
         </div>
+
+        ${ancLinkBar}
 
         <div class="grid grid-cols-3 gap-2">
           ${pill(1, c.visit1Date, w ? w.v1 : null)}
@@ -4012,4 +4043,70 @@ async function loadMyPostpartumSummary() {
   } catch (err) {
     console.warn('loadMyPostpartumSummary warning:', err);
   }
+}
+
+
+// ----------------------------------------------------------------------------
+// 12.4 แสดงสิทธิ์หน่วยงาน รพ.สต. (PDPA Scope) & ตัวช่วยเชื่อมโยง ANC ↔ เยี่ยมหลังคลอด 2 ทาง
+// ----------------------------------------------------------------------------
+function applyStaffScopeUI(scope) {
+  if (!scope) return;
+  STATE.staffScope = scope;
+
+  const banner = document.getElementById('nurse-scope-banner');
+  if (banner) {
+    banner.classList.remove('hidden');
+    if (scope.isAdmin) {
+      banner.className = 'rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 flex-wrap border bg-emerald-50 border-emerald-200 text-emerald-900';
+      banner.innerHTML = `<span>🏥 สิทธิ์แม่ข่าย: <strong>${escapeHtml(scope.department || 'คลินิกฝากครรภ์ รพ.โนนศิลา')}</strong></span><span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-bold">เห็นข้อมูลทั้งอำเภอ (6 รพ.สต.)</span>`;
+    } else {
+      banner.className = 'rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 flex-wrap border bg-sky-50 border-sky-200 text-sky-900';
+      banner.innerHTML = `<span>🔐 สิทธิ์เฉพาะเขต: <strong>${escapeHtml(scope.pcuName)} (${escapeHtml(scope.pcuCode || '')})</strong></span><span class="text-xs px-2.5 py-0.5 rounded-full bg-sky-600 text-white font-bold">คุ้มครองข้อมูลตาม PDPA</span>`;
+    }
+  }
+
+  // ล็อกตัวกรอง รพ.สต. ในแท็บ 4 เป็นหน่วยงานตัวเองหากไม่ใช่แม่ข่าย
+  const pcuFilter = document.getElementById('pp-pcu-filter');
+  if (pcuFilter && !scope.isAdmin && scope.pcuName) {
+    pcuFilter.value = scope.pcuName;
+    pcuFilter.disabled = true;
+    pcuFilter.classList.add('opacity-75', 'cursor-not-allowed');
+  }
+}
+
+function findLinkedPostpartumForAnc(p) {
+  if (!p || !Array.isArray(STATE.ppCases) || STATE.ppCases.length === 0) return null;
+  const pHn = String(p.hn || '').trim();
+  const pName = String(p.name || '').replace(/\s+/g, ' ').trim();
+  return STATE.ppCases.find(c => {
+    const cHn = String(c.hn || '').trim();
+    const cName = String(c.motherName || '').replace(/\s+/g, ' ').trim();
+    if (pHn && cHn && pHn === cHn) return true;
+    if (pName && cName && pName === cName) return true;
+    return false;
+  }) || null;
+}
+
+function findLinkedAncForPostpartum(c) {
+  if (!c || !Array.isArray(STATE.regPatients) || STATE.regPatients.length === 0) return null;
+  const cHn = String(c.hn || '').trim();
+  const cName = String(c.motherName || '').replace(/\s+/g, ' ').trim();
+  const p = STATE.regPatients.find(item => {
+    const pHn = String(item.hn || '').trim();
+    const pName = String(item.name || '').replace(/\s+/g, ' ').trim();
+    if (cHn && pHn && cHn === pHn) return true;
+    if (cName && pName && cName === pName) return true;
+    return false;
+  });
+  if (!p) return null;
+  let stagesDone = 0;
+  for (let k = 1; k <= 8; k++) {
+    if (p[`anc${k}Date`]) stagesDone++;
+  }
+  return {
+    rowIndex: p.rowIndex,
+    gtpal: `G${p.gravida || '-'} T${p.term || '-'} P${p.preterm || '-'} A${p.abortion || '-'} L${p.living || '-'}`,
+    stagesDone,
+    ancRisk: p.risk || 'ปกติ'
+  };
 }
