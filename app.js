@@ -1225,6 +1225,19 @@ function parseFlexibleDate(val) {
     return d;
   }
   const str = String(val).trim();
+  // จับรูปแบบ YYYY-MM-DD ก่อน เพื่อสร้าง Local Date โดยไม่เลื่อน 1 วันจาก UTC
+  const ymd = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  if (ymd) {
+    let year = parseInt(ymd[1], 10);
+    const month = parseInt(ymd[2], 10) - 1;
+    const day = parseInt(ymd[3], 10);
+    if (year > 2400) year -= 543;
+    const d = new Date(year, month, day);
+    if (!isNaN(d.getTime())) {
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+  }
   const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if (dmy) {
     let day = parseInt(dmy[1], 10);
@@ -1263,15 +1276,18 @@ function calculateGestationalAge(lmpStr) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  const totalDays = Math.max(0, Math.floor((today - lmp) / (1000 * 60 * 60 * 24)));
+  const totalDays = Math.max(0, Math.round((today.getTime() - lmp.getTime()) / (1000 * 60 * 60 * 24)));
   const weeks = Math.floor(totalDays / 7);
   const days = totalDays % 7;
 
-  const deadline = new Date(lmp);
+  const deadline = new Date(lmp.getTime());
   deadline.setDate(deadline.getDate() + 84); // 12 สัปดาห์
 
-  const edc = new Date(lmp);
-  edc.setDate(edc.getDate() + 280); // 40 สัปดาห์
+  const ga37 = new Date(lmp.getTime());
+  ga37.setDate(ga37.getDate() + 259); // 37 สัปดาห์ (ครบกำหนดคลอดเบื้องต้น)
+
+  const edc = new Date(lmp.getTime());
+  edc.setDate(edc.getDate() + 280); // 40 สัปดาห์ (กำหนดคลอด EDC)
 
   return {
     hasLmp: true,
@@ -1279,6 +1295,7 @@ function calculateGestationalAge(lmpStr) {
     days,
     gaDisplay: `${weeks} สัปดาห์ ${days} วัน`,
     deadline12W: toLocalISODate(deadline),
+    ga37: toLocalISODate(ga37),
     edc: toLocalISODate(edc)
   };
 }
@@ -2853,6 +2870,30 @@ function renderRegTable() {
           👶 คลอด
         </button>`;
 
+    // คำนวณอายุครรภ์ปัจจุบัน (GA) และกำหนดคลอด 40 wk (EDC) จากวันครบ 37 wk
+    let eddCellHtml = '-';
+    if (p.edd37wk) {
+      const ga37Iso = regDateToIso(p.edd37wk);
+      const ga37Date = parseFlexibleDate(ga37Iso);
+      if (ga37Date) {
+        const edcDate = new Date(ga37Date.getTime());
+        edcDate.setDate(edcDate.getDate() + 21); // 37 wk + 21 วัน = 40 wk (EDC)
+        const lmpEst = new Date(ga37Date.getTime());
+        lmpEst.setDate(lmpEst.getDate() - 259);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const diffD = Math.round((today.getTime() - lmpEst.getTime()) / (1000 * 60 * 60 * 24));
+        const gaLabel = (!linkedPp && diffD >= 0 && diffD <= 300)
+          ? `<div class="text-[11px] font-bold text-medical-700">GA ${Math.floor(diffD / 7)}+${diffD % 7} wk</div>`
+          : '';
+        eddCellHtml = `
+          <div class="font-semibold text-slate-800">${formatThaiDate(ga37Iso)}</div>
+          <div class="text-[11px] text-slate-500">EDC: ${formatThaiDate(toISODate(edcDate))}</div>
+          ${gaLabel}
+        `;
+      }
+    }
+
     return `
       <tr class="hover:bg-medical-50/40 transition">
         <td class="py-2.5 px-2.5 text-center font-bold text-slate-600">${escapeHtml(String(p.no || '-'))}</td>
@@ -2862,7 +2903,7 @@ function renderRegTable() {
         </td>
         <td class="py-2.5 px-2 text-center font-semibold text-slate-700">${escapeHtml(String(p.age || '-'))}</td>
         <td class="py-2.5 px-3">${riskBadge}</td>
-        <td class="py-2.5 px-2.5 text-xs text-slate-700">${p.edd37wk ? formatThaiDate(regDateToIso(p.edd37wk)) : '-'}</td>
+        <td class="py-2.5 px-2.5 text-xs text-slate-700">${eddCellHtml}</td>
         <td class="py-2.5 px-3 text-center whitespace-nowrap">
           <button type="button" onclick="openRegEditModal(${p.rowIndex})"
             class="min-h-[36px] px-2.5 rounded-lg bg-medical-50 hover:bg-medical-100 text-medical-700 border border-medical-200 text-xs font-bold mr-1">
