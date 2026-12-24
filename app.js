@@ -1060,7 +1060,7 @@ function exportNurseResearchCSV() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  showToast(`ส่งออกรายงานวิจัย ${cases.length} เคสเรียบร้อยแล้ว`, 'success');
+  showToast(`ส่งออกรายงาน ${cases.length} เคสเรียบร้อยแล้ว`, 'success');
 }
 
 function updateNurseKPIs(cases) {
