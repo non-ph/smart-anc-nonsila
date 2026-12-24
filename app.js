@@ -4440,14 +4440,31 @@ function renderVhvAccessGate(accessStatus, message) {
               class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
           </div>
           <div>
-            <label for="reg-vhv-village" class="block text-sm font-semibold text-slate-700 mb-1">หมู่บ้าน / รพ.สต. ที่รับผิดชอบ <span class="text-red-500">*</span></label>
-            <input id="reg-vhv-village" type="text" list="nonsila-villages-list" required placeholder="พิมพ์หรือเลือกหมู่บ้าน (เช่น ม.03 บ้านหนองไฮ)"
+            <label for="reg-vhv-phone" class="block text-sm font-semibold text-slate-700 mb-1">เบอร์โทรติดต่อ <span class="text-red-500">*</span></label>
+            <input id="reg-vhv-phone" type="tel" required placeholder="08X-XXX-XXXX"
               class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
           </div>
-          <div>
-            <label for="reg-vhv-phone" class="block text-sm font-semibold text-slate-700 mb-1">เบอร์โทรติดต่อ</label>
-            <input id="reg-vhv-phone" type="tel" placeholder="08X-XXX-XXXX"
-              class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="reg-vhv-pcu" class="block text-sm font-semibold text-slate-700 mb-1">รพ.สต. ที่สังกัด <span class="text-red-500">*</span></label>
+              <select id="reg-vhv-pcu" required onchange="updateVhvVillageDropdown()"
+                class="w-full min-h-[48px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-medical-500">
+                <option value="">-- เลือก รพ.สต. --</option>
+                <option value="รพ.สต.โนนแดง">รพ.สต.โนนแดง (04480)</option>
+                <option value="รพ.สต.โนนศิลา">รพ.สต.โนนศิลา (04475)</option>
+                <option value="รพ.สต.บ้านวังยาว">รพ.สต.บ้านวังยาว (04476)</option>
+                <option value="รพ.สต.บ้านหัน">รพ.สต.บ้านหัน (04477)</option>
+                <option value="รพ.สต.เปือยใหญ่">รพ.สต.เปือยใหญ่ (04478)</option>
+                <option value="รพ.สต.หนองปลาหมอ">รพ.สต.หนองปลาหมอ (04479)</option>
+              </select>
+            </div>
+            <div>
+              <label for="reg-vhv-village" class="block text-sm font-semibold text-slate-700 mb-1">หมู่บ้านที่รับผิดชอบ <span class="text-red-500">*</span></label>
+              <select id="reg-vhv-village" required
+                class="w-full min-h-[48px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-medical-500">
+                <option value="">-- กรุณาเลือก รพ.สต. ก่อน --</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -4460,6 +4477,23 @@ function renderVhvAccessGate(accessStatus, message) {
   `;
 
   document.getElementById('vhv-register-form').addEventListener('submit', handleVhvAccessRequest);
+}
+
+function updateVhvVillageDropdown() {
+  const pcuEl = document.getElementById('reg-vhv-pcu');
+  const vilEl = document.getElementById('reg-vhv-village');
+  if (!pcuEl || !vilEl) return;
+  const selPcu = pcuEl.value;
+  if (!selPcu) {
+    vilEl.innerHTML = `<option value="">-- กรุณาเลือก รพ.สต. ก่อน --</option>`;
+    return;
+  }
+  const list = NONSILA_PCU_VILLAGES.filter(v => v.pcu === selPcu);
+  vilEl.innerHTML = `<option value="">-- เลือกหมู่บ้าน (${list.length} หมู่บ้าน) --</option>`
+    + list.map(v => {
+      const fullVal = `ม.${v.moo} บ้าน${v.name} ต.${v.tambon} (${v.pcu})`;
+      return `<option value="${escapeHtml(fullVal)}">ม.${v.moo} บ้าน${v.name} ต.${v.tambon}</option>`;
+    }).join('');
 }
 
 async function handleVhvAccessRequest(e) {
