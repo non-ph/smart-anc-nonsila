@@ -3474,6 +3474,21 @@ function bindPostpartumEvents() {
   }
   if (ppForm) ppForm.addEventListener('submit', handlePostpartumSubmit);
 
+  const ppHnInput = document.getElementById('pp-hn');
+  if (ppHnInput) {
+    ppHnInput.addEventListener('blur', () => {
+      if (!document.getElementById('pp-row-index').value && ppHnInput.value.trim()) {
+        lookupAncForPostpartumByHn(true);
+      }
+    });
+    ppHnInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        lookupAncForPostpartumByHn(false);
+      }
+    });
+  }
+
   document.querySelectorAll('.pp-filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       STATE.ppFilter = btn.getAttribute('data-pp-filter') || 'ALL';
@@ -3726,6 +3741,66 @@ function resetPostpartumForm() {
   document.getElementById('pp-mother-line-id').value = '';
   document.getElementById('pp-delivery-place').value = 'รพ.โนนศิลา';
   document.getElementById('pp-windows-preview').classList.add('hidden');
+  const ancPrev = document.getElementById('pp-anc-preview');
+  if (ancPrev) {
+    ancPrev.classList.add('hidden');
+    ancPrev.innerHTML = '';
+  }
+}
+
+async function lookupAncForPostpartumByHn(silentIfNotFound = false) {
+  const hnEl = document.getElementById('pp-hn');
+  const ancPrev = document.getElementById('pp-anc-preview');
+  const hnVal = (hnEl ? hnEl.value : '').trim();
+  if (!hnVal) {
+    if (!silentIfNotFound) showToast('กรุณากรอกเลข HN ก่อนกดดึงข้อมูล', 'info');
+    return;
+  }
+
+  // 1. ตรวจสอบว่า HN นี้เคยบันทึกคลอดไว้แล้วหรือไม่ (ป้องกันบันทึกซ้ำ)
+  const existingPp = (STATE.ppCases || []).find(c => String(c.hn || '').trim() === hnVal);
+  if (existingPp && !document.getElementById('pp-row-index').value) {
+    openPostpartumEditModal(existingPp.rowIndex);
+    showToast(`พบประวัติคลอดเดิมของ HN ${hnVal} (${existingPp.motherName}) — เปิดข้อมูลเดิมให้แก้ไขแล้ว`, 'info');
+    return;
+  }
+
+  // 2. โหลดทะเบียน ANC หากยังไม่ได้โหลด
+  if (!STATE.regPatients || STATE.regPatients.length === 0) {
+    showLoading(true);
+    try { await loadRegPatients(); } finally { showLoading(false); }
+  }
+
+  const found = (STATE.regPatients || []).find(p => String(p.hn || '').trim() === hnVal);
+  if (!found) {
+    if (ancPrev) ancPrev.classList.add('hidden');
+    if (!silentIfNotFound) {
+      showToast(`ไม่พบเลข HN ${hnVal} ในทะเบียน ANC 8 ครั้ง (สามารถกรอกข้อมูลมารดาเองได้)`, 'info');
+    }
+    return;
+  }
+
+  // 3. เติมข้อมูลมารดาและประวัติเสี่ยงจากทะเบียน ANC 8 ครั้งอัตโนมัติ
+  document.getElementById('pp-name').value = found.name || '';
+  if (found.age) document.getElementById('pp-age').value = found.age;
+  if (found.note) document.getElementById('pp-village').value = found.note;
+  if (isRegHighRisk(found.risk)) {
+    document.getElementById('pp-chk-risk').checked = true;
+    const riskEl = document.getElementById('pp-risk-text');
+    if (riskEl && !riskEl.value.includes(found.risk)) {
+      riskEl.value = riskEl.value ? `${riskEl.value}, ${found.risk}` : found.risk;
+    }
+  }
+
+  let stagesDone = 0;
+  for (let k = 1; k <= 8; k++) {
+    if (found[`anc${k}Date`]) stagesDone++;
+  }
+  if (ancPrev) {
+    ancPrev.innerHTML = `✅ <strong>ดึงข้อมูลจากทะเบียน ANC 8 ครั้งสำเร็จ:</strong> G${found.gravida || '-'} T${found.term || '-'} P${found.preterm || '-'} A${found.abortion || '-'} L${found.living || '-'} • ฝากครรภ์ <strong>${stagesDone}/8 ครั้ง</strong> • ความเสี่ยง ANC: <strong>${escapeHtml(found.risk || 'ปกติ')}</strong>${found.edd37wk ? ' • ครบ 37 wk: ' + formatThaiDate(regDateToIso(found.edd37wk)) : ''}`;
+    ancPrev.classList.remove('hidden');
+  }
+  showToast(`ดึงข้อมูล "${found.name}" (HN: ${hnVal}) จากทะเบียน ANC เรียบร้อยแล้ว`, 'success');
 }
 
 function openPostpartumModal() {
