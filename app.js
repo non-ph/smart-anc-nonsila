@@ -877,7 +877,7 @@ function renderNurseAccessGate(accessStatus, message) {
           <div class="w-11 h-11 rounded-xl bg-medical-100 text-2xl flex items-center justify-center shrink-0">🩺</div>
           <div>
             <h3 class="font-display font-bold text-lg text-medical-800">ลงทะเบียนขอสิทธิ์เจ้าหน้าที่ รพ.โนนศิลา / รพ.สต. (Whitelist)</h3>
-            <p class="text-xs sm:text-sm text-slate-500">ส่ง LINE User ID ให้แอดมินกดอนุมัติสิทธิ์ใน Google Sheets (รองรับทั้งพยาบาล ANC และเจ้าหน้าที่ รพ.สต. เครือข่าย)</p>
+            <p class="text-xs sm:text-sm text-slate-500">ส่งคำขอให้เจ้าหน้าที่ รพ.โนนศิลา ตรวจสอบและอนุมัติสิทธิ์ (จำกัดสิทธิ์ รพ.สต. ละ 1 ท่านตาม PDPA)</p>
           </div>
         </div>
 
@@ -889,18 +889,18 @@ function renderNurseAccessGate(accessStatus, message) {
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="reg-nurse-dept" class="block text-sm font-semibold text-slate-700 mb-1">หน่วยงาน / รพ.สต. <span class="text-red-500">*</span></label>
-              <input id="reg-nurse-dept" type="text" list="dept-suggestions" required value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา" placeholder="เลือกหรือพิมพ์ชื่อ รพ.สต."
-                class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
-              <datalist id="dept-suggestions">
-                <option value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา (77652)"></option>
-                <option value="รพ.สต.โนนแดง (04480)"></option>
-                <option value="รพ.สต.โนนศิลา (04475)"></option>
-                <option value="รพ.สต.บ้านวังยาว (04476)"></option>
-                <option value="รพ.สต.บ้านหัน (04477)"></option>
-                <option value="รพ.สต.เปือยใหญ่ (04478)"></option>
-                <option value="รพ.สต.หนองปลาหมอ (04479)"></option>
-              </datalist>
+              <label for="reg-nurse-dept" class="block text-sm font-semibold text-slate-700 mb-1">เลือกหน่วยงาน / รพ.สต. <span class="text-red-500">*</span></label>
+              <select id="reg-nurse-dept" required
+                class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-medical-500">
+                <option value="">-- กรุณาเลือกหน่วยงาน --</option>
+                <option value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา (77652)">🏥 คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา (77652)</option>
+                <option value="รพ.สต.โนนแดง (04480)">รพ.สต.โนนแดง (04480)</option>
+                <option value="รพ.สต.โนนศิลา (04475)">รพ.สต.โนนศิลา (04475)</option>
+                <option value="รพ.สต.บ้านวังยาว (04476)">รพ.สต.บ้านวังยาว (04476)</option>
+                <option value="รพ.สต.บ้านหัน (04477)">รพ.สต.บ้านหัน (04477)</option>
+                <option value="รพ.สต.เปือยใหญ่ (04478)">รพ.สต.เปือยใหญ่ (04478)</option>
+                <option value="รพ.สต.หนองปลาหมอ (04479)">รพ.สต.หนองปลาหมอ (04479)</option>
+              </select>
             </div>
             <div>
               <label for="reg-nurse-phone" class="block text-sm font-semibold text-slate-700 mb-1">เบอร์โทรติดต่อ</label>
@@ -4392,7 +4392,7 @@ function renderVhvAccessGate(accessStatus, message) {
       <div class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-4">
         <div class="text-4xl">⏳</div>
         <h3 class="font-display font-bold text-lg text-amber-800">อยู่ระหว่างรอการอนุมัติสิทธิ์ อสม.</h3>
-        <p class="text-sm text-amber-700">${escapeHtml(message || 'คำขอของท่านถูกส่งแล้ว กรุณารอเจ้าหน้าที่ รพ.สต. / รพ.โนนศิลา กดอนุมัติในระบบ')}</p>
+        <p class="text-sm text-amber-700">${escapeHtml(message || 'คำขอของท่านถูกส่งแล้ว กรุณารอเจ้าหน้าที่ รพ.โนนศิลา กดอนุมัติในระบบ')}</p>
         <button type="button" onclick="checkVhvAccessAndRender()"
           class="min-h-[48px] px-6 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-display font-bold transition">
           🔄 ตรวจสอบสิทธิ์อีกครั้ง
@@ -4426,7 +4426,7 @@ function renderVhvAccessGate(accessStatus, message) {
           <div class="w-11 h-11 rounded-xl bg-softgreen-100 text-2xl flex items-center justify-center shrink-0">👩‍⚕️</div>
           <div>
             <h3 class="font-display font-bold text-lg text-medical-800">ลงทะเบียนยืนยันตัวตน อสม.</h3>
-            <p class="text-xs sm:text-sm text-slate-500">เจ้าหน้าที่จะตรวจสอบและอนุมัติสิทธิ์ให้เฉพาะ อสม. ในพื้นที่ อ.โนนศิลา</p>
+            <p class="text-xs sm:text-sm text-slate-500">เจ้าหน้าที่ รพ.โนนศิลา จะตรวจสอบและอนุมัติสิทธิ์ให้เฉพาะ อสม. ในพื้นที่ อ.โนนศิลา</p>
           </div>
         </div>
 
