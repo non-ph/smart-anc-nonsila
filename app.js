@@ -287,6 +287,8 @@ function switchRoleView(role) {
 
   if (role === 'nurse') {
     loadNurseCases();
+  } else if (role === 'vhv') {
+    checkVhvAccessAndRender();
   } else if (role === 'pregnant') {
     loadMyANCSummary();
     loadMyPostpartumSummary();
@@ -4105,7 +4107,7 @@ async function loadVhvPostpartumList() {
     if (STATE.isDemoMode) {
       res = { status: 'ok', cases: getDemoPostpartumCases() };
     } else {
-      res = await callBackend({ action: 'getPostpartumList', role: 'vhv' });
+      res = await callBackend({ action: 'getPostpartumList', role: 'vhv', vhvUserId: STATE.userId });
     }
     if (!res || res.status !== 'ok') return;
     STATE.vhvPpCases = (res.cases || []).filter(c => !(c.visit1Date && c.visit2Date && c.visit3Date));
@@ -4329,5 +4331,160 @@ function syncRegPregnancyDates(source) {
     gaTxt.textContent = ga.hasLmp ? ga.gaDisplay : '-';
     d12Txt.textContent = ga.deadline12W ? formatThaiDate(ga.deadline12W) : '-';
     gaBox.classList.remove('hidden');
+  }
+}
+
+
+// ============================================================================
+// 13. VHV WHITELIST GATE (ยืนยันตัวตน อสม. เพื่อป้องกันข้อมูลคนไข้รั่วตาม PDPA)
+// ============================================================================
+async function checkVhvAccessAndRender() {
+  const gateWrap = document.getElementById('vhv-gate-container');
+  const authWrap = document.getElementById('vhv-authorized-content');
+  const scopeBanner = document.getElementById('vhv-scope-banner');
+  if (!gateWrap || !authWrap) return;
+
+  if (STATE.isDemoMode) {
+    gateWrap.classList.add('hidden');
+    authWrap.classList.remove('hidden');
+    if (scopeBanner) {
+      scopeBanner.classList.remove('hidden');
+      scopeBanner.innerHTML = `<span>👩‍⚕️ สิทธิ์ อสม. (โหมดทดลอง)</span><span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-bold">Demo Sandbox</span>`;
+    }
+    return true;
+  }
+
+  showLoading(true);
+  try {
+    const res = await callBackend({ action: 'checkVhvAccess', vhvUserId: STATE.userId });
+    if (res.status !== 'ok') {
+      authWrap.classList.add('hidden');
+      gateWrap.classList.remove('hidden');
+      renderVhvAccessGate(res.accessStatus || 'NOT_REGISTERED', res.message);
+      return false;
+    }
+
+    gateWrap.classList.add('hidden');
+    gateWrap.innerHTML = '';
+    authWrap.classList.remove('hidden');
+    const sc = res.vhvScope || {};
+    if (scopeBanner) {
+      scopeBanner.classList.remove('hidden');
+      scopeBanner.innerHTML = `<span>👩‍⚕️ อสม. <strong>${escapeHtml(sc.vhvName || STATE.displayName)}</strong>${sc.pcuName ? ' • เขต ' + escapeHtml(sc.pcuName) : ''}</span><span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-bold">ยืนยันสิทธิ์ PDPA แล้ว</span>`;
+    }
+    const vhvNameEl = document.getElementById('vhv-pp-name');
+    if (vhvNameEl && !vhvNameEl.value && sc.vhvName) vhvNameEl.value = sc.vhvName;
+    return true;
+  } catch (err) {
+    showToast(err.message, 'error');
+    return false;
+  } finally {
+    showLoading(false);
+  }
+}
+
+function renderVhvAccessGate(accessStatus, message) {
+  const container = document.getElementById('vhv-gate-container');
+  if (!container) return;
+
+  if (accessStatus === 'PENDING') {
+    container.innerHTML = `
+      <div class="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-4">
+        <div class="text-4xl">⏳</div>
+        <h3 class="font-display font-bold text-lg text-amber-800">อยู่ระหว่างรอการอนุมัติสิทธิ์ อสม.</h3>
+        <p class="text-sm text-amber-700">${escapeHtml(message || 'คำขอของท่านถูกส่งแล้ว กรุณารอเจ้าหน้าที่ รพ.สต. / รพ.โนนศิลา กดอนุมัติในระบบ')}</p>
+        <button type="button" onclick="checkVhvAccessAndRender()"
+          class="min-h-[48px] px-6 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-display font-bold transition">
+          🔄 ตรวจสอบสิทธิ์อีกครั้ง
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  if (accessStatus === 'NO') {
+    container.innerHTML = `
+      <div class="bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-3">
+        <div class="text-4xl">⛔</div>
+        <h3 class="font-display font-bold text-lg text-red-800">ไม่สามารถเข้าใช้งานส่วน อสม. ได้</h3>
+        <p class="text-sm text-red-700">${escapeHtml(message || 'บัญชีของท่านไม่ได้รับอนุญาต กรุณาติดต่อเจ้าหน้าที่คลินิก ANC รพ.โนนศิลา')}</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-rose-50 border border-rose-200 rounded-2xl p-5 text-center space-y-2">
+        <div class="text-4xl">🔒</div>
+        <h3 class="font-display font-bold text-lg text-rose-800">สงวนสิทธิ์เฉพาะ อสม. ที่ลงทะเบียนแล้วเท่านั้น</h3>
+        <p class="text-sm text-rose-700">${escapeHtml(message || 'เพื่อคุ้มครองข้อมูลผู้รับบริการตามกฎหมาย PDPA กรุณาลงทะเบียนยืนยันตัวตน อสม. ก่อนเข้าใช้งาน')}</p>
+      </div>
+
+      <form id="vhv-register-form" class="bg-white border border-medical-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex items-center gap-3 border-b border-slate-100 pb-3">
+          <div class="w-11 h-11 rounded-xl bg-softgreen-100 text-2xl flex items-center justify-center shrink-0">👩‍⚕️</div>
+          <div>
+            <h3 class="font-display font-bold text-lg text-medical-800">ลงทะเบียนยืนยันตัวตน อสม.</h3>
+            <p class="text-xs sm:text-sm text-slate-500">เจ้าหน้าที่จะตรวจสอบและอนุมัติสิทธิ์ให้เฉพาะ อสม. ในพื้นที่ อ.โนนศิลา</p>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label for="reg-vhv-name" class="block text-sm font-semibold text-slate-700 mb-1">ชื่อ-สกุล อสม. <span class="text-red-500">*</span></label>
+            <input id="reg-vhv-name" type="text" required value="${escapeHtml(STATE.displayName !== 'ผู้ใช้งานทั่วไป' ? STATE.displayName : '')}" placeholder="เช่น นางสมศรี ใจดี"
+              class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+          </div>
+          <div>
+            <label for="reg-vhv-village" class="block text-sm font-semibold text-slate-700 mb-1">หมู่บ้าน / รพ.สต. ที่รับผิดชอบ <span class="text-red-500">*</span></label>
+            <input id="reg-vhv-village" type="text" list="nonsila-villages-list" required placeholder="พิมพ์หรือเลือกหมู่บ้าน (เช่น ม.03 บ้านหนองไฮ)"
+              class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+          </div>
+          <div>
+            <label for="reg-vhv-phone" class="block text-sm font-semibold text-slate-700 mb-1">เบอร์โทรติดต่อ</label>
+            <input id="reg-vhv-phone" type="tel" placeholder="08X-XXX-XXXX"
+              class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full min-h-[50px] rounded-xl bg-gradient-to-r from-medical-600 to-softgreen-600 text-white font-display font-bold text-base shadow-md">
+          📩 ส่งคำขอยืนยันตัวตน อสม.
+        </button>
+      </form>
+    </div>
+  `;
+
+  document.getElementById('vhv-register-form').addEventListener('submit', handleVhvAccessRequest);
+}
+
+async function handleVhvAccessRequest(e) {
+  e.preventDefault();
+  const payload = {
+    action: 'requestVhvAccess',
+    vhvUserId: STATE.userId,
+    vhvName: document.getElementById('reg-vhv-name').value.trim(),
+    village: document.getElementById('reg-vhv-village').value.trim(),
+    phone: document.getElementById('reg-vhv-phone').value.trim()
+  };
+
+  showLoading(true);
+  try {
+    const res = await callBackend(payload);
+    if (res.status === 'ok') {
+      showToast(res.message || 'ส่งคำขอสิทธิ์ อสม. เรียบร้อยแล้ว', 'success');
+      if (res.accessStatus === 'YES') {
+        await checkVhvAccessAndRender();
+      } else {
+        renderVhvAccessGate('PENDING', res.message);
+      }
+    } else {
+      showToast(res.message || 'ไม่สามารถส่งคำขอได้', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    showLoading(false);
   }
 }

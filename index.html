@@ -235,9 +235,17 @@
   <!-- ==================== 3. Main Content ==================== -->
   <main id="main-container" class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-5 pb-24 space-y-5 overflow-x-hidden">
 
-    <!-- ########## VIEW A: โมดูลสำหรับ อสม. (role=vhv) ########## -->
+    <!-- ########## VIEW A: โมดูลสำหรับ อสม. (role=vhv — ตรวจสิทธิ์ Whitelist ตาม PDPA) ########## -->
     <section id="view-vhv" class="hidden space-y-5">
-      <!-- Tabs -->
+      <!-- กล่องยืนยันสิทธิ์ อสม. (แสดงเมื่อยังไม่ผ่านการอนุมัติ Active = YES) -->
+      <div id="vhv-gate-container" class="hidden space-y-4"></div>
+
+      <!-- เนื้อหาหลัก อสม. (แสดงเฉพาะเมื่อผ่านการอนุมัติสิทธิ์แล้ว) -->
+      <div id="vhv-authorized-content" class="hidden space-y-5">
+        <!-- แถบแสดงสิทธิ์ อสม. -->
+        <div id="vhv-scope-banner" class="hidden rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 flex-wrap border bg-emerald-50 border-emerald-200 text-emerald-900"></div>
+
+        <!-- Tabs -->
       <div class="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl shadow-sm border border-medical-100">
         <button type="button" data-vhv-tab="screen"
           class="vhv-tab-btn min-h-[48px] px-1.5 rounded-xl font-display font-semibold text-xs sm:text-sm bg-medical-600 text-white shadow-sm transition">
@@ -468,6 +476,7 @@
           </button>
         </form>
       </div>
+      </div><!-- จบ vhv-authorized-content -->
     </section>
 
     <!-- ########## VIEW B: โมดูลสำหรับหญิงตั้งครรภ์ (role=pregnant) ########## -->
@@ -1459,6 +1468,6 @@
   <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] px-4 py-3 rounded-xl shadow-lg text-white font-medium text-center text-base transition"></div>
 
   <datalist id="nonsila-villages-list"></datalist>
-  <script src="app.js?v=20261224-9"></script>
+  <script src="app.js?v=20261224-10"></script>
 </body>
 </html>
