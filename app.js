@@ -32,7 +32,11 @@ const STATE = {
   regRenderLimit: 40,
   regQuickFilter: 'ALL',
   regCurrentPatient: null,
-  regLoaded: false
+  regLoaded: false,
+  ppCases: [],
+  ppFilter: 'ALL',
+  ppLoaded: false,
+  vhvPpCases: []
 };
 
 let toastTimer = null;
@@ -283,23 +287,30 @@ function switchRoleView(role) {
     loadNurseCases();
   } else if (role === 'pregnant') {
     loadMyANCSummary();
+    loadMyPostpartumSummary();
   }
 }
 
 function switchVhvTab(tab) {
   const isScreen = tab === 'screen';
+  const isList = tab === 'list';
+  const isPP = tab === 'postpartum';
   document.getElementById('vhv-screen-form').classList.toggle('hidden', !isScreen);
-  document.getElementById('vhv-list-panel').classList.toggle('hidden', isScreen);
+  document.getElementById('vhv-list-panel').classList.toggle('hidden', !isList);
+  const ppPanel = document.getElementById('vhv-postpartum-panel');
+  if (ppPanel) ppPanel.classList.toggle('hidden', !isPP);
 
   document.querySelectorAll('.vhv-tab-btn').forEach(btn => {
     const active = btn.getAttribute('data-vhv-tab') === tab;
     btn.className = active
-      ? 'vhv-tab-btn min-h-[48px] rounded-xl font-display font-semibold text-base bg-medical-600 text-white shadow-sm transition'
-      : 'vhv-tab-btn min-h-[48px] rounded-xl font-display font-semibold text-base text-slate-600 hover:bg-medical-50 transition';
+      ? 'vhv-tab-btn min-h-[48px] px-1.5 rounded-xl font-display font-semibold text-xs sm:text-sm bg-medical-600 text-white shadow-sm transition'
+      : 'vhv-tab-btn min-h-[48px] px-1.5 rounded-xl font-display font-semibold text-xs sm:text-sm text-slate-600 hover:bg-medical-50 transition';
   });
 
-  if (!isScreen) {
+  if (isList) {
     loadVhvCases();
+  } else if (isPP) {
+    loadVhvPostpartumList();
   }
 }
 
@@ -776,10 +787,10 @@ async function loadNurseCases() {
     renderVillageSummary(STATE.nurseCasesCache);
     renderNurseCases();
 
-    // โหลดแดชบอร์ดและทะเบียน ANC 8 ครั้งแบบขนานเมื่อผ่านสิทธิ์พยาบาลแล้ว
+    // โหลดแดชบอร์ด, ทะเบียน ANC 8 ครั้ง และเยี่ยมหลังคลอดแบบขนานเมื่อผ่านสิทธิ์แล้ว
     if (!STATE.regLoaded) {
       STATE.regLoaded = true;
-      Promise.all([loadRegDashboardStats(), loadRegPatients()]).catch(err => {
+      Promise.all([loadRegDashboardStats(), loadRegPatients(), loadPostpartumCases()]).catch(err => {
         console.warn('Unified registry initial load warning:', err);
       });
     }
@@ -851,22 +862,31 @@ function renderNurseAccessGate(accessStatus, message) {
         <div class="flex items-center gap-3 border-b border-slate-100 pb-3">
           <div class="w-11 h-11 rounded-xl bg-medical-100 text-2xl flex items-center justify-center shrink-0">🩺</div>
           <div>
-            <h3 class="font-display font-bold text-lg text-medical-800">ลงทะเบียนขอสิทธิ์เจ้าหน้าที่ (Whitelist)</h3>
-            <p class="text-xs sm:text-sm text-slate-500">ส่ง LINE User ID ให้แอดมินกดอนุมัติสิทธิ์ใน Google Sheets</p>
+            <h3 class="font-display font-bold text-lg text-medical-800">ลงทะเบียนขอสิทธิ์เจ้าหน้าที่ รพ.โนนศิลา / รพ.สต. (Whitelist)</h3>
+            <p class="text-xs sm:text-sm text-slate-500">ส่ง LINE User ID ให้แอดมินกดอนุมัติสิทธิ์ใน Google Sheets (รองรับทั้งพยาบาล ANC และเจ้าหน้าที่ รพ.สต. เครือข่าย)</p>
           </div>
         </div>
 
         <div class="space-y-3">
           <div>
             <label for="reg-nurse-name" class="block text-sm font-semibold text-slate-700 mb-1">ชื่อ-สกุล เจ้าหน้าที่ <span class="text-red-500">*</span></label>
-            <input id="reg-nurse-name" type="text" required value="${escapeHtml(STATE.displayName !== 'ผู้ใช้งานทั่วไป' ? STATE.displayName : '')}" placeholder="เช่น พว.สมใจ ใจดี"
+            <input id="reg-nurse-name" type="text" required value="${escapeHtml(STATE.displayName !== 'ผู้ใช้งานทั่วไป' ? STATE.displayName : '')}" placeholder="เช่น พว.สมใจ ใจดี / จพง.สาธารณสุข"
               class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label for="reg-nurse-dept" class="block text-sm font-semibold text-slate-700 mb-1">หน่วยงาน / ตำแหน่ง <span class="text-red-500">*</span></label>
-              <input id="reg-nurse-dept" type="text" required value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา"
+              <label for="reg-nurse-dept" class="block text-sm font-semibold text-slate-700 mb-1">หน่วยงาน / รพ.สต. <span class="text-red-500">*</span></label>
+              <input id="reg-nurse-dept" type="text" list="dept-suggestions" required value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา" placeholder="เลือกหรือพิมพ์ชื่อ รพ.สต."
                 class="w-full min-h-[48px] px-4 py-2 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+              <datalist id="dept-suggestions">
+                <option value="คลินิกฝากครรภ์ (ANC) รพ.โนนศิลา"></option>
+                <option value="รพ.สต.บ้านหัน"></option>
+                <option value="รพ.สต.โนนแดง"></option>
+                <option value="รพ.สต.บ้านขาม"></option>
+                <option value="รพ.สต.เปือยใหญ่"></option>
+                <option value="รพ.สต.หนองปลาหมอ"></option>
+                <option value="รพ.สต.โนนศิลา"></option>
+              </datalist>
             </div>
             <div>
               <label for="reg-nurse-phone" class="block text-sm font-semibold text-slate-700 mb-1">เบอร์โทรติดต่อ</label>
@@ -2200,6 +2220,7 @@ function bindNurseUnifiedEvents() {
   // สร้างช่องบันทึก ANC 8 ครั้ง & ตั้งค่าเริ่มต้นเป็นเดือนปัจจุบัน
   buildRegVisitsUI();
   initRegDefaultCurrentMonthFilter();
+  bindPostpartumEvents();
 }
 
 function switchNurseTab(tab) {
@@ -2214,12 +2235,16 @@ function switchNurseTab(tab) {
   const pDash = document.getElementById('nurse-panel-dashboard');
   const pReg = document.getElementById('nurse-panel-registry');
   const pPro = document.getElementById('nurse-panel-proactive');
+  const pPP = document.getElementById('nurse-panel-postpartum');
   if (pDash) pDash.classList.toggle('hidden', tab !== 'dashboard');
   if (pReg) pReg.classList.toggle('hidden', tab !== 'registry');
   if (pPro) pPro.classList.toggle('hidden', tab !== 'proactive');
+  if (pPP) pPP.classList.toggle('hidden', tab !== 'postpartum');
 
   if (tab === 'dashboard' && regMonthlyChartInstance) {
     setTimeout(() => regMonthlyChartInstance.resize(), 60);
+  } else if (tab === 'postpartum' && !STATE.ppLoaded) {
+    loadPostpartumCases();
   }
 }
 
@@ -2809,8 +2834,12 @@ function renderRegTable() {
             class="min-h-[36px] px-2.5 rounded-lg bg-medical-50 hover:bg-medical-100 text-medical-700 border border-medical-200 text-xs font-bold mr-1">
             ✏️ แก้ไข
           </button>
+          <button type="button" onclick="transferAncToPostpartum(${p.rowIndex})" title="บันทึกคลอด & ส่งต่อเยี่ยมหลังคลอด 3 ครั้ง"
+            class="min-h-[36px] px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold mr-1">
+            👶 คลอด
+          </button>
           <button type="button" onclick="printRegPatientRow(${p.rowIndex})"
-            class="min-h-[36px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold">
+            class="min-h-[36px] px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold">
             🖨️
           </button>
         </td>
@@ -3327,4 +3356,583 @@ function triggerRegPrint() {
     showToast('หากพิมพ์จากในแอป LINE ไม่ได้ กรุณากดปุ่มมุมขวาบน "เปิดในเบราว์เซอร์เริ่มต้น (Chrome/Safari)" เพื่อสั่งพิมพ์ A4', 'info');
   }
   window.print();
+}
+
+
+// ============================================================================
+// 12. POSTPARTUM CARE MODULE (ระบบเยี่ยมหลังคลอด 3 ครั้ง + สิทธิ์ รพ.สต. / อสม. / คุณแม่)
+// ============================================================================
+
+function bindPostpartumEvents() {
+  const searchEl = document.getElementById('pp-search-input');
+  const exportBtn = document.getElementById('pp-export-csv-btn');
+  const refreshBtn = document.getElementById('pp-refresh-btn');
+  const ppForm = document.getElementById('pp-edit-form');
+
+  if (searchEl) searchEl.addEventListener('input', renderPostpartumList);
+  if (exportBtn) exportBtn.addEventListener('click', exportPostpartumCSV);
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', async () => {
+      showLoading(true);
+      try {
+        await loadPostpartumCases();
+        showToast('รีเฟรชข้อมูลเยี่ยมหลังคลอดเรียบร้อยแล้ว', 'success');
+      } finally {
+        showLoading(false);
+      }
+    });
+  }
+  if (ppForm) ppForm.addEventListener('submit', handlePostpartumSubmit);
+
+  document.querySelectorAll('.pp-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      STATE.ppFilter = btn.getAttribute('data-pp-filter') || 'ALL';
+      document.querySelectorAll('.pp-filter-btn').forEach(b => {
+        const active = b === btn;
+        b.className = active
+          ? 'pp-filter-btn min-h-[38px] px-3 rounded-full text-xs font-bold bg-medical-600 text-white'
+          : 'pp-filter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200';
+      });
+      renderPostpartumList();
+    });
+  });
+
+  // ฝั่ง อสม. เยี่ยมบ้านหลังคลอด
+  const vhvPpRefresh = document.getElementById('vhv-pp-refresh-btn');
+  const vhvPpForm = document.getElementById('vhv-pp-form');
+  const vhvPpDate = document.getElementById('vhv-pp-date');
+  if (vhvPpDate && !vhvPpDate.value) vhvPpDate.value = toISODate(new Date());
+  if (vhvPpRefresh) vhvPpRefresh.addEventListener('click', loadVhvPostpartumList);
+  if (vhvPpForm) vhvPpForm.addEventListener('submit', handleVhvPpSubmit);
+}
+
+function calcPostpartumWindows(deliveryDateStr) {
+  const base = parseFlexibleDate(deliveryDateStr);
+  if (!base) return null;
+  const addD = (n) => {
+    const d = new Date(base.getTime());
+    d.setDate(d.getDate() + n);
+    return toISODate(d);
+  };
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const daysSince = Math.floor((today.getTime() - base.getTime()) / (1000 * 60 * 60 * 24));
+  return {
+    daysSince,
+    v1: { from: addD(1), to: addD(7), label: 'ครั้งที่ 1 (1–7 วัน)' },
+    v2: { from: addD(8), to: addD(15), label: 'ครั้งที่ 2 (8–15 วัน)' },
+    v3: { from: addD(16), to: addD(42), label: 'ครั้งที่ 3 (16–42 วัน)' }
+  };
+}
+
+function isPostpartumCaseDueNow(c) {
+  if (c.visit1Date && c.visit2Date && c.visit3Date) return false;
+  const w = calcPostpartumWindows(c.deliveryDate);
+  if (!w) return false;
+  if (!c.visit1Date && w.daysSince >= 0 && w.daysSince <= 10) return true;
+  if (c.visit1Date && !c.visit2Date && w.daysSince >= 7 && w.daysSince <= 20) return true;
+  if (!c.visit3Date && w.daysSince >= 15 && w.daysSince <= 45) return true;
+  return false;
+}
+
+function getDemoPostpartumCases() {
+  const d1 = new Date();
+  d1.setDate(d1.getDate() - 4);
+  const d2 = new Date();
+  d2.setDate(d2.getDate() - 12);
+  return [
+    {
+      rowIndex: 2, ppId: 'PP-DEMO-01', hn: '6900412', motherName: 'นางสาวสุดา ใจดี (ตัวอย่าง)', age: '27',
+      phone: '081-234-5678', village: 'ม.3 บ้านหัน (รพ.สต.บ้านหัน)', motherLineId: 'DEMO-LINE-1',
+      deliveryDate: toISODate(d1), deliveryType: 'ผ่าตัดคลอด (C/S)', deliveryPlace: 'รพ.โนนศิลา',
+      babyGender: 'ชาย', birthWeight: '3150', feedingType: 'นมแม่ล้วน', babyNote: 'ดูดนมดี',
+      visit1Date: toISODate(new Date()), visit1By: 'พยาบาล ANC', visit1Note: 'แผลแห้งดี นมคัดเล็กน้อย',
+      visit2Date: '', visit2By: '', visit2Note: '',
+      visit3Date: '', visit3By: '', visit3Note: '',
+      postpartumRisks: 'เต้านมคัดตึง/หัวนมแตก', isHighRisk: true, contraceptionPlan: '', overallStatus: 'กำลังติดตาม'
+    },
+    {
+      rowIndex: 3, ppId: 'PP-DEMO-02', hn: '6900123', motherName: 'นางมาลี สุขใจ (ตัวอย่าง)', age: '25',
+      phone: '089-876-5432', village: 'ม.5 บ้านโนนศิลา', motherLineId: '',
+      deliveryDate: toISODate(d2), deliveryType: 'คลอดปกติ (NL)', deliveryPlace: 'รพ.โนนศิลา',
+      babyGender: 'หญิง', birthWeight: '2980', feedingType: 'นมแม่ล้วน', babyNote: 'แข็งแรงดี',
+      visit1Date: toISODate(d2), visit1By: 'อสม. สมศรี', visit1Note: 'ปกติ',
+      visit2Date: '', visit2By: '', visit2Note: '',
+      visit3Date: '', visit3By: '', visit3Note: '',
+      postpartumRisks: 'ปกติ', isHighRisk: false, contraceptionPlan: 'ยาฝังคุมกำเนิด', overallStatus: 'กำลังติดตาม'
+    }
+  ];
+}
+
+// ----------------------------------------------------------------------------
+// 12.1 ฝั่งพยาบาล / เจ้าหน้าที่ รพ.สต. (แท็บ 4 เยี่ยมหลังคลอด)
+// ----------------------------------------------------------------------------
+async function loadPostpartumCases() {
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      res = { status: 'ok', cases: getDemoPostpartumCases() };
+    } else {
+      res = await callBackend({
+        action: 'getPostpartumList',
+        role: 'nurse',
+        nurseUserId: STATE.userId,
+        nursePin: STATE.nursePin || ''
+      });
+    }
+    if (!res || res.status !== 'ok') {
+      const box = document.getElementById('pp-cases-container');
+      if (box && res && res.message) {
+        box.innerHTML = `<div class="bg-white rounded-2xl p-5 text-center text-sm text-rose-600 border border-rose-200">⚠️ ${escapeHtml(res.message)}</div>`;
+      }
+      return;
+    }
+    STATE.ppLoaded = true;
+    STATE.ppCases = res.cases || [];
+    renderPostpartumKPIs();
+    renderPostpartumList();
+  } catch (err) {
+    console.error('loadPostpartumCases error:', err);
+  }
+}
+
+function renderPostpartumKPIs() {
+  const list = STATE.ppCases || [];
+  const total = list.length;
+  const due = list.filter(isPostpartumCaseDueNow).length;
+  const risk = list.filter(c => c.isHighRisk).length;
+  const done = list.filter(c => c.visit1Date && c.visit2Date && c.visit3Date).length;
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('pp-kpi-total', total);
+  setTxt('pp-kpi-due', due);
+  setTxt('pp-kpi-risk', risk);
+  setTxt('pp-kpi-done', done);
+}
+
+function renderPostpartumList() {
+  const box = document.getElementById('pp-cases-container');
+  if (!box) return;
+
+  const q = ((document.getElementById('pp-search-input') || {}).value || '').trim().toLowerCase();
+  const filtered = (STATE.ppCases || []).filter(c => {
+    if (q) {
+      const hay = `${c.motherName || ''} ${c.hn || ''} ${c.village || ''} ${c.postpartumRisks || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (STATE.ppFilter === 'DUE' && !isPostpartumCaseDueNow(c)) return false;
+    if (STATE.ppFilter === 'RISK' && !c.isHighRisk) return false;
+    if (STATE.ppFilter === 'DONE' && !(c.visit1Date && c.visit2Date && c.visit3Date)) return false;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    box.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-sm text-slate-400 border border-slate-100">ไม่พบรายการแม่หลังคลอดตามเงื่อนไขที่เลือก (สามารถกดปุ่ม "+ บันทึกคลอด / เพิ่มเคส" หรือกดปุ่ม "👶 คลอด" จากแท็บทะเบียน ANC 8 ครั้งได้เลย)</div>`;
+    return;
+  }
+
+  box.innerHTML = filtered.map(c => {
+    const w = calcPostpartumWindows(c.deliveryDate);
+    const daysText = w && w.daysSince >= 0 ? `หลังคลอดวันที่ ${w.daysSince}` : '';
+    const riskBadge = c.isHighRisk
+      ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">🔴 เสี่ยง: ${escapeHtml(c.postpartumRisks || 'เฝ้าระวัง')}</span>`
+      : `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">🟢 ปกติ</span>`;
+
+    const pill = (num, doneDate, rangeObj) => {
+      if (doneDate) {
+        return `<div class="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center">
+          <strong class="block text-xs">✅ ครั้งที่ ${num}</strong>
+          <span class="text-[11px]">${formatThaiDate(doneDate)}</span>
+        </div>`;
+      }
+      const rangeText = rangeObj ? `${formatThaiDate(rangeObj.from)} – ${formatThaiDate(rangeObj.to)}` : '-';
+      return `<div class="p-2 rounded-xl bg-amber-50/70 border border-amber-200 text-amber-900 text-center">
+        <strong class="block text-xs">⏳ ครั้งที่ ${num}</strong>
+        <span class="text-[11px]">${rangeText}</span>
+      </div>`;
+    };
+
+    const nextRound = !c.visit1Date ? 1 : (!c.visit2Date ? 2 : (!c.visit3Date ? 3 : 0));
+
+    return `
+      <div class="bg-white rounded-2xl p-4 border ${c.isHighRisk ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'} shadow-xs space-y-3">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <strong class="font-display text-base text-slate-900">${escapeHtml(c.motherName)}</strong>
+              <span class="text-xs text-slate-500">(HN: ${escapeHtml(c.hn || '-')})</span>
+              ${daysText ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-medical-100 text-medical-700">${daysText}</span>` : ''}
+            </div>
+            <p class="text-xs text-slate-600 mt-0.5">
+              คลอด: <strong>${c.deliveryDate ? formatThaiDate(c.deliveryDate) : '-'}</strong> (${escapeHtml(c.deliveryType || '-')})
+              • ทารก: ${escapeHtml(c.babyGender || '-')} ${c.birthWeight ? escapeHtml(c.birthWeight) + ' ก.' : ''} (${escapeHtml(c.feedingType || '-')})
+            </p>
+            <p class="text-xs text-slate-500">หมู่บ้าน/รพ.สต.: ${escapeHtml(c.village || '-')} • โทร: ${escapeHtml(c.phone || '-')}</p>
+          </div>
+          ${riskBadge}
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          ${pill(1, c.visit1Date, w ? w.v1 : null)}
+          ${pill(2, c.visit2Date, w ? w.v2 : null)}
+          ${pill(3, c.visit3Date, w ? w.v3 : null)}
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button type="button" onclick="openPostpartumEditModal(${c.rowIndex})"
+            class="flex-1 min-h-[42px] px-3 rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-display font-bold text-xs sm:text-sm transition">
+            📝 ${nextRound > 0 ? `บันทึกเยี่ยมครั้งที่ ${nextRound}` : 'ดู / แก้ไขข้อมูล'}
+          </button>
+          <button type="button" onclick="sendPostpartumLine(${c.rowIndex})"
+            class="min-h-[42px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm transition">
+            💬 ส่ง LINE แม่
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderPpWindowsPreview() {
+  const val = (document.getElementById('pp-delivery-date') || {}).value;
+  const box = document.getElementById('pp-windows-preview');
+  if (!box) return;
+  const w = calcPostpartumWindows(val);
+  if (!w) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = [w.v1, w.v2, w.v3].map(item => `
+    <div class="bg-white rounded-xl p-2 border border-medical-200 text-center">
+      <p class="font-bold text-medical-800">${item.label}</p>
+      <p class="text-emerald-700 font-semibold">${formatThaiDate(item.from)} – ${formatThaiDate(item.to)}</p>
+    </div>
+  `).join('');
+}
+
+function resetPostpartumForm() {
+  const form = document.getElementById('pp-edit-form');
+  if (form) form.reset();
+  document.getElementById('pp-row-index').value = '';
+  document.getElementById('pp-mother-line-id').value = '';
+  document.getElementById('pp-delivery-place').value = 'รพ.โนนศิลา';
+  document.getElementById('pp-windows-preview').classList.add('hidden');
+}
+
+function openPostpartumModal() {
+  resetPostpartumForm();
+  document.getElementById('pp-modal-title').textContent = '👶 บันทึกคลอด & เริ่มติดตามเยี่ยมหลังคลอด 3 ครั้ง';
+  document.getElementById('pp-delivery-date').value = toISODate(new Date());
+  renderPpWindowsPreview();
+  document.getElementById('pp-edit-modal').classList.remove('hidden');
+}
+
+function openPostpartumEditModal(rowIndex) {
+  const c = (STATE.ppCases || []).find(item => Number(item.rowIndex) === Number(rowIndex));
+  if (!c) return;
+  resetPostpartumForm();
+  document.getElementById('pp-modal-title').textContent = `✏️ อัปเดตเยี่ยมหลังคลอด: ${c.motherName}`;
+  document.getElementById('pp-row-index').value = c.rowIndex;
+  document.getElementById('pp-mother-line-id').value = c.motherLineId || '';
+  document.getElementById('pp-hn').value = c.hn || '';
+  document.getElementById('pp-name').value = c.motherName || '';
+  document.getElementById('pp-age').value = c.age || '';
+  document.getElementById('pp-phone').value = c.phone || '';
+  document.getElementById('pp-village').value = c.village || '';
+  document.getElementById('pp-delivery-date').value = regDateToIso(c.deliveryDate);
+  document.getElementById('pp-delivery-type').value = c.deliveryType || 'คลอดปกติ (NL)';
+  document.getElementById('pp-delivery-place').value = c.deliveryPlace || 'รพ.โนนศิลา';
+  document.getElementById('pp-baby-gender').value = c.babyGender || '';
+  document.getElementById('pp-birth-weight').value = c.birthWeight || '';
+  document.getElementById('pp-feeding').value = c.feedingType || 'นมแม่ล้วน';
+  document.getElementById('pp-baby-note').value = c.babyNote || '';
+  document.getElementById('pp-chk-risk').checked = Boolean(c.isHighRisk);
+  document.getElementById('pp-risk-text').value = c.isHighRisk ? (c.postpartumRisks || '') : '';
+  document.getElementById('pp-v1-date').value = regDateToIso(c.visit1Date);
+  document.getElementById('pp-v1-by').value = c.visit1By || '';
+  document.getElementById('pp-v1-note').value = c.visit1Note || '';
+  document.getElementById('pp-v2-date').value = regDateToIso(c.visit2Date);
+  document.getElementById('pp-v2-by').value = c.visit2By || '';
+  document.getElementById('pp-v2-note').value = c.visit2Note || '';
+  document.getElementById('pp-v3-date').value = regDateToIso(c.visit3Date);
+  document.getElementById('pp-v3-by').value = c.visit3By || '';
+  document.getElementById('pp-v3-note').value = c.visit3Note || '';
+  document.getElementById('pp-contraception').value = c.contraceptionPlan || '';
+
+  // เติมชื่อผู้เยี่ยมอัตโนมัติในรอบถัดไปที่ยังว่าง
+  const staffLabel = STATE.displayName !== 'ผู้ใช้งานทั่วไป' ? STATE.displayName : 'เจ้าหน้าที่คลินิก ANC / รพ.สต.';
+  if (!c.visit1Date && !document.getElementById('pp-v1-by').value) document.getElementById('pp-v1-by').value = staffLabel;
+  else if (c.visit1Date && !c.visit2Date && !document.getElementById('pp-v2-by').value) document.getElementById('pp-v2-by').value = staffLabel;
+  else if (c.visit2Date && !c.visit3Date && !document.getElementById('pp-v3-by').value) document.getElementById('pp-v3-by').value = staffLabel;
+
+  renderPpWindowsPreview();
+  document.getElementById('pp-edit-modal').classList.remove('hidden');
+}
+
+function transferAncToPostpartum(rowIndex) {
+  const p = (STATE.regPatients || []).find(item => Number(item.rowIndex) === Number(rowIndex));
+  if (!p) return;
+  openPostpartumModal();
+  document.getElementById('pp-hn').value = p.hn || '';
+  document.getElementById('pp-name').value = p.name || '';
+  document.getElementById('pp-age').value = p.age || '';
+  document.getElementById('pp-village').value = p.note || '';
+  if (isRegHighRisk(p.risk)) {
+    document.getElementById('pp-chk-risk').checked = true;
+    document.getElementById('pp-risk-text').value = p.risk;
+  }
+  showToast(`ดึงข้อมูล "${p.name}" จากทะเบียน ANC 8 ครั้งแล้ว กรุณาระบุวันคลอดและข้อมูลทารก`, 'info');
+}
+
+function closePostpartumModal() {
+  document.getElementById('pp-edit-modal').classList.add('hidden');
+}
+
+function appendPpRiskTag(tag) {
+  document.getElementById('pp-chk-risk').checked = true;
+  const inp = document.getElementById('pp-risk-text');
+  const cur = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+  if (!cur.includes(tag)) cur.push(tag);
+  inp.value = cur.join(', ');
+}
+
+async function handlePostpartumSubmit(e) {
+  e.preventDefault();
+  const formData = {
+    rowIndex: document.getElementById('pp-row-index').value || null,
+    motherLineId: document.getElementById('pp-mother-line-id').value || '',
+    hn: document.getElementById('pp-hn').value.trim(),
+    motherName: document.getElementById('pp-name').value.trim(),
+    age: document.getElementById('pp-age').value.trim(),
+    phone: document.getElementById('pp-phone').value.trim(),
+    village: document.getElementById('pp-village').value.trim(),
+    deliveryDate: document.getElementById('pp-delivery-date').value.trim(),
+    deliveryType: document.getElementById('pp-delivery-type').value,
+    deliveryPlace: document.getElementById('pp-delivery-place').value.trim(),
+    babyGender: document.getElementById('pp-baby-gender').value,
+    birthWeight: document.getElementById('pp-birth-weight').value.trim(),
+    feedingType: document.getElementById('pp-feeding').value,
+    babyNote: document.getElementById('pp-baby-note').value.trim(),
+    isHighRisk: document.getElementById('pp-chk-risk').checked,
+    postpartumRisks: document.getElementById('pp-risk-text').value.trim(),
+    visit1Date: document.getElementById('pp-v1-date').value.trim(),
+    visit1By: document.getElementById('pp-v1-by').value.trim(),
+    visit1Note: document.getElementById('pp-v1-note').value.trim(),
+    visit2Date: document.getElementById('pp-v2-date').value.trim(),
+    visit2By: document.getElementById('pp-v2-by').value.trim(),
+    visit2Note: document.getElementById('pp-v2-note').value.trim(),
+    visit3Date: document.getElementById('pp-v3-date').value.trim(),
+    visit3By: document.getElementById('pp-v3-by').value.trim(),
+    visit3Note: document.getElementById('pp-v3-note').value.trim(),
+    contraceptionPlan: document.getElementById('pp-contraception').value.trim()
+  };
+
+  showLoading(true);
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      res = { status: 'ok', message: 'บันทึกข้อมูลเยี่ยมหลังคลอดเรียบร้อยแล้ว (Demo Mode)' };
+    } else {
+      res = await callBackend({
+        action: 'savePostpartumCase',
+        nurseUserId: STATE.userId,
+        nursePin: STATE.nursePin || '',
+        formData
+      });
+    }
+    if (res.status === 'ok') {
+      closePostpartumModal();
+      showToast(`✅ ${res.message}`, 'success');
+      await loadPostpartumCases();
+      switchNurseTab('postpartum');
+    } else {
+      showToast(res.message || 'บันทึกข้อมูลไม่สำเร็จ', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+async function sendPostpartumLine(rowIndex) {
+  showLoading(true);
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      res = { status: 'ok', message: 'จำลองส่ง LINE แจ้งเตือนคุณแม่เรียบร้อยแล้ว' };
+    } else {
+      res = await callBackend({
+        action: 'sendPostpartumLineReminder',
+        nurseUserId: STATE.userId,
+        nursePin: STATE.nursePin || '',
+        rowIndex
+      });
+    }
+    showToast(res.message || (res.status === 'ok' ? 'ส่ง LINE สำเร็จ' : 'ส่ง LINE ไม่สำเร็จ'), res.status === 'ok' ? 'success' : 'error');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+function exportPostpartumCSV() {
+  if (!STATE.ppCases.length) {
+    showToast('ยังไม่มีข้อมูลเยี่ยมหลังคลอดให้ส่งออก', 'info');
+    return;
+  }
+  const headers = [
+    'รหัส', 'HN', 'ชื่อ-สกุล มารดา', 'อายุ', 'เบอร์โทร', 'หมู่บ้าน/รพ.สต.',
+    'วันคลอด', 'วิธีคลอด', 'สถานที่คลอด', 'เพศทารก', 'น้ำหนักแรกเกิด(ก.)', 'การให้นม', 'หมายเหตุทารก',
+    'เยี่ยม1_วันที่', 'เยี่ยม1_ผู้เยี่ยม', 'เยี่ยม1_ผล',
+    'เยี่ยม2_วันที่', 'เยี่ยม2_ผู้เยี่ยม', 'เยี่ยม2_ผล',
+    'เยี่ยม3_วันที่', 'เยี่ยม3_ผู้เยี่ยม', 'เยี่ยม3_ผล',
+    'ภาวะเสี่ยงหลังคลอด', 'คุมกำเนิด', 'สถานะรวม'
+  ];
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = STATE.ppCases.map(c => [
+    c.ppId, c.hn, c.motherName, c.age, c.phone, c.village,
+    c.deliveryDate, c.deliveryType, c.deliveryPlace, c.babyGender, c.birthWeight, c.feedingType, c.babyNote,
+    c.visit1Date, c.visit1By, c.visit1Note,
+    c.visit2Date, c.visit2By, c.visit2Note,
+    c.visit3Date, c.visit3By, c.visit3Note,
+    c.postpartumRisks, c.contraceptionPlan, c.overallStatus
+  ].map(esc).join(','));
+
+  const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Postpartum_Care_NonSila_${toISODate(new Date())}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('ส่งออกรายงานเยี่ยมหลังคลอด CSV เรียบร้อยแล้ว', 'success');
+}
+
+// ----------------------------------------------------------------------------
+// 12.2 ฝั่ง อสม. บันทึกเยี่ยมบ้านหลังคลอด
+// ----------------------------------------------------------------------------
+async function loadVhvPostpartumList() {
+  const sel = document.getElementById('vhv-pp-case-select');
+  if (!sel) return;
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      res = { status: 'ok', cases: getDemoPostpartumCases() };
+    } else {
+      res = await callBackend({ action: 'getPostpartumList', role: 'vhv' });
+    }
+    if (!res || res.status !== 'ok') return;
+    STATE.vhvPpCases = (res.cases || []).filter(c => !(c.visit1Date && c.visit2Date && c.visit3Date));
+    if (STATE.vhvPpCases.length === 0) {
+      sel.innerHTML = `<option value="">-- ยังไม่มีคุณแม่หลังคลอดที่รอเยี่ยม --</option>`;
+      return;
+    }
+    sel.innerHTML = `<option value="">-- เลือกคุณแม่หลังคลอด (${STATE.vhvPpCases.length} ราย) --</option>`
+      + STATE.vhvPpCases.map(c => {
+        const nextRound = !c.visit1Date ? 1 : (!c.visit2Date ? 2 : 3);
+        return `<option value="${c.rowIndex}" data-next-round="${nextRound}">${escapeHtml(c.motherName)} (${escapeHtml(c.village || 'ไม่ระบุหมู่บ้าน')}) — รอเยี่ยมครั้งที่ ${nextRound}</option>`;
+      }).join('');
+
+    sel.onchange = () => {
+      const opt = sel.options[sel.selectedIndex];
+      const nr = opt ? opt.getAttribute('data-next-round') : '';
+      if (nr) document.getElementById('vhv-pp-round').value = nr;
+    };
+  } catch (err) {
+    console.error('loadVhvPostpartumList error:', err);
+  }
+}
+
+async function handleVhvPpSubmit(e) {
+  e.preventDefault();
+  const rowIndex = document.getElementById('vhv-pp-case-select').value;
+  if (!rowIndex) {
+    showToast('กรุณาเลือกคุณแม่หลังคลอดที่ต้องการบันทึก', 'error');
+    return;
+  }
+  const warningSigns = Array.from(document.querySelectorAll('input[name="vhv-pp-warn"]:checked')).map(el => el.value);
+  const payload = {
+    action: 'vhvSubmitPostpartumVisit',
+    rowIndex: parseInt(rowIndex, 10),
+    visitRound: parseInt(document.getElementById('vhv-pp-round').value, 10),
+    visitDate: document.getElementById('vhv-pp-date').value,
+    vhvUserId: STATE.userId,
+    vhvName: document.getElementById('vhv-pp-name').value.trim() || STATE.displayName,
+    warningSigns,
+    note: document.getElementById('vhv-pp-note').value.trim()
+  };
+
+  showLoading(true);
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      res = { status: 'ok', message: warningSigns.length > 0 ? 'บันทึกผลและแจ้งเตือนพยาบาลทันที (Demo)' : 'บันทึกเยี่ยมบ้านหลังคลอดสำเร็จ (Demo)' };
+    } else {
+      res = await callBackend(payload);
+    }
+    if (res.status === 'ok') {
+      showToast(`✅ ${res.message}`, 'success');
+      e.target.reset();
+      document.getElementById('vhv-pp-date').value = toISODate(new Date());
+      await loadVhvPostpartumList();
+    } else {
+      showToast(res.message || 'บันทึกไม่สำเร็จ', 'error');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 12.3 ฝั่งคุณแม่หลังคลอด (แสดงสมุดดูแลหลังคลอดดิจิทัลอัตโนมัติใน LINE)
+// ----------------------------------------------------------------------------
+async function loadMyPostpartumSummary() {
+  const card = document.getElementById('preg-postpartum-card');
+  if (!card) return;
+  try {
+    let res;
+    if (STATE.isDemoMode) {
+      res = { status: 'ok', found: true, record: getDemoPostpartumCases()[0] };
+    } else {
+      res = await callBackend({ action: 'getMyPostpartumSummary', userId: STATE.userId });
+    }
+    if (!res || res.status !== 'ok' || !res.found || !res.record) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    const r = res.record;
+    const w = calcPostpartumWindows(r.deliveryDate);
+    document.getElementById('preg-pp-title').textContent = `ยินดีด้วยค่ะคุณแม่ ${r.motherName} 👶💚`;
+    document.getElementById('preg-pp-sub').textContent = `หลังคลอดวันที่ ${w ? Math.max(0, w.daysSince) : '-'} • น้อง${r.babyGender || ''} ${r.birthWeight ? '(' + r.birthWeight + ' กรัม)' : ''} • ${r.feedingType || ''}`;
+
+    const visitRow = (num, doneDate, rangeObj, desc) => {
+      if (doneDate) {
+        return `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+          <div><strong class="text-emerald-800">✅ ครั้งที่ ${num} (${desc})</strong><p class="text-xs text-slate-600">เยี่ยมเรียบร้อยเมื่อ ${formatThaiDate(doneDate)}</p></div>
+          <span class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-bold shrink-0">เสร็จแล้ว</span>
+        </div>`;
+      }
+      const rangeStr = rangeObj ? `${formatThaiDate(rangeObj.from)} – ${formatThaiDate(rangeObj.to)}` : '-';
+      return `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+        <div><strong class="text-amber-900">⏳ ครั้งที่ ${num} (${desc})</strong><p class="text-xs text-slate-600">ช่วงเยี่ยม: ${rangeStr}</p></div>
+        <span class="px-2.5 py-0.5 rounded-full bg-amber-500 text-white text-xs font-bold shrink-0">รอเยี่ยม</span>
+      </div>`;
+    };
+
+    document.getElementById('preg-pp-visits-list').innerHTML =
+      visitRow(1, r.visit1Date, w ? w.v1 : null, '1–7 วันหลังคลอด') +
+      visitRow(2, r.visit2Date, w ? w.v2 : null, '8–15 วันหลังคลอด') +
+      visitRow(3, r.visit3Date, w ? w.v3 : null, '16–42 วันหลังคลอด');
+
+    card.classList.remove('hidden');
+  } catch (err) {
+    console.warn('loadMyPostpartumSummary warning:', err);
+  }
 }

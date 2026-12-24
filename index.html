@@ -238,14 +238,18 @@
     <!-- ########## VIEW A: โมดูลสำหรับ อสม. (role=vhv) ########## -->
     <section id="view-vhv" class="hidden space-y-5">
       <!-- Tabs -->
-      <div class="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl shadow-sm border border-medical-100">
+      <div class="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl shadow-sm border border-medical-100">
         <button type="button" data-vhv-tab="screen"
-          class="vhv-tab-btn min-h-[48px] rounded-xl font-display font-semibold text-base bg-medical-600 text-white shadow-sm transition">
-          📝 คัดกรองรายใหม่
+          class="vhv-tab-btn min-h-[48px] px-1.5 rounded-xl font-display font-semibold text-xs sm:text-sm bg-medical-600 text-white shadow-sm transition">
+          📝 คัดกรองใหม่
         </button>
         <button type="button" data-vhv-tab="list"
-          class="vhv-tab-btn min-h-[48px] rounded-xl font-display font-semibold text-base text-slate-600 hover:bg-medical-50 transition">
-          📋 เคสในความดูแล
+          class="vhv-tab-btn min-h-[48px] px-1.5 rounded-xl font-display font-semibold text-xs sm:text-sm text-slate-600 hover:bg-medical-50 transition">
+          📋 เคสติดตาม
+        </button>
+        <button type="button" data-vhv-tab="postpartum"
+          class="vhv-tab-btn min-h-[48px] px-1.5 rounded-xl font-display font-semibold text-xs sm:text-sm text-slate-600 hover:bg-medical-50 transition">
+          👶 เยี่ยมหลังคลอด
         </button>
       </div>
 
@@ -378,6 +382,92 @@
         </div>
         <div id="vhv-cases-container" class="space-y-3"></div>
       </div>
+
+      <!-- Tab 3: อสม. บันทึกเยี่ยมบ้านหลังคลอด -->
+      <div id="vhv-postpartum-panel" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display text-lg font-bold text-medical-800">👶 เยี่ยมบ้านแม่หลังคลอด (อสม.)</h2>
+            <p class="text-xs sm:text-sm text-slate-500">เลือกคุณแม่หลังคลอดและเช็กอาการเตือน (หากพบอาการเสี่ยงจะแจ้งพยาบาลทันที)</p>
+          </div>
+          <button id="vhv-pp-refresh-btn" type="button"
+            class="min-h-[44px] px-3.5 rounded-xl bg-medical-50 text-medical-700 font-semibold border border-medical-200 hover:bg-medical-100 shrink-0">
+            🔄 รีเฟรช
+          </button>
+        </div>
+
+        <form id="vhv-pp-form" class="bg-white rounded-2xl p-5 border border-medical-100 shadow-sm space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="vhv-pp-case-select" class="block text-sm font-semibold text-slate-700 mb-1">เลือกคุณแม่หลังคลอด <span class="text-red-500">*</span></label>
+              <select id="vhv-pp-case-select" required class="w-full min-h-[48px] px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-medical-500">
+                <option value="">-- กำลังโหลดรายชื่อ --</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="vhv-pp-round" class="block text-sm font-semibold text-slate-700 mb-1">เยี่ยมครั้งที่</label>
+                <select id="vhv-pp-round" class="w-full min-h-[48px] px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none">
+                  <option value="1">ครั้งที่ 1 (1–7 วัน)</option>
+                  <option value="2">ครั้งที่ 2 (8–15 วัน)</option>
+                  <option value="3">ครั้งที่ 3 (16–42 วัน)</option>
+                </select>
+              </div>
+              <div>
+                <label for="vhv-pp-date" class="block text-sm font-semibold text-slate-700 mb-1">วันที่เยี่ยม</label>
+                <input id="vhv-pp-date" type="date" required class="w-full min-h-[48px] px-3 py-2 rounded-xl border border-slate-300 bg-white outline-none" />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label for="vhv-pp-name" class="block text-sm font-semibold text-slate-700 mb-1">ชื่อ อสม. ผู้เยี่ยม <span class="text-red-500">*</span></label>
+            <input id="vhv-pp-name" type="text" required placeholder="ระบุชื่อ-สกุล อสม."
+              class="w-full min-h-[46px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white outline-none focus:border-medical-500" />
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-sm font-bold text-rose-700">🚨 เช็กลิสต์อาการเตือนแม่และลูก (ติ๊กเฉพาะข้อที่พบผิดปกติ)</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+              <label class="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 cursor-pointer min-h-[46px]">
+                <input type="checkbox" name="vhv-pp-warn" value="ตกเลือด/น้ำคาวปลามีกลิ่นเหม็น" class="w-5 h-5 accent-rose-600 shrink-0" />
+                <span>ตกเลือด / น้ำคาวปลามีกลิ่นเหม็น</span>
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 cursor-pointer min-h-[46px]">
+                <input type="checkbox" name="vhv-pp-warn" value="มีไข้/แผลคลอดบวมแดงมีหนอง" class="w-5 h-5 accent-rose-600 shrink-0" />
+                <span>มีไข้ / แผลบวมแดงมีหนอง</span>
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer min-h-[46px]">
+                <input type="checkbox" name="vhv-pp-warn" value="เต้านมคัดตึง/หัวนมแตก/น้ำนมน้อย" class="w-5 h-5 accent-amber-600 shrink-0" />
+                <span>เต้านมคัดตึง / หัวนมแตก / น้ำนมน้อย</span>
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 cursor-pointer min-h-[46px]">
+                <input type="checkbox" name="vhv-pp-warn" value="เสี่ยงซึมเศร้าหลังคลอด (2Q)" class="w-5 h-5 accent-amber-600 shrink-0" />
+                <span>แม่เครียด / เสี่ยงซึมเศร้าหลังคลอด (2Q)</span>
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 cursor-pointer min-h-[46px]">
+                <input type="checkbox" name="vhv-pp-warn" value="ทารกตัวเหลือง/ซึม/สะดือแฉะ" class="w-5 h-5 accent-rose-600 shrink-0" />
+                <span>ทารกตัวเหลือง / ซึม / สะดือแฉะ</span>
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 cursor-pointer min-h-[46px]">
+                <input type="checkbox" name="vhv-pp-warn" value="ปวดศีรษะรุนแรง/ตาพร่ามัว/ความดันสูง" class="w-5 h-5 accent-rose-600 shrink-0" />
+                <span>ปวดศีรษะรุนแรง / ตาพร่า / ความดันสูง</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label for="vhv-pp-note" class="block text-sm font-semibold text-slate-700 mb-1">รายละเอียดเพิ่มเติม / การให้คำแนะนำ</label>
+            <textarea id="vhv-pp-note" rows="2" placeholder="เช่น แม่-ลูกแข็งแรงดี ดูดนมแม่ได้ดี แผลแห้งดี"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white outline-none focus:border-medical-500"></textarea>
+          </div>
+
+          <button type="submit"
+            class="w-full min-h-[52px] rounded-xl bg-gradient-to-r from-medical-600 to-softgreen-600 hover:opacity-95 text-white font-display font-bold text-base shadow-md transition">
+            💾 ส่งรายงานเยี่ยมบ้านหลังคลอดให้พยาบาล
+          </button>
+        </form>
+      </div>
     </section>
 
     <!-- ########## VIEW B: โมดูลสำหรับหญิงตั้งครรภ์ (role=pregnant) ########## -->
@@ -417,6 +507,25 @@
         </button>
         <div id="preg-link-result" class="hidden bg-white rounded-xl p-3 border border-softgreen-200 text-sm text-slate-700"></div>
       </form>
+
+      <!-- สมุดดูแลหลังคลอดดิจิทัล (แสดงอัตโนมัติเมื่อคุณแม่คลอดแล้ว) -->
+      <div id="preg-postpartum-card" class="hidden bg-white rounded-2xl shadow-sm border-2 border-emerald-200 p-5 space-y-4">
+        <div class="bg-gradient-to-r from-medical-600 to-softgreen-600 text-white rounded-xl p-4 space-y-1">
+          <span class="inline-block text-xs bg-white/20 px-2.5 py-0.5 rounded-full font-semibold">👶 สมุดดูแลหลังคลอดดิจิทัล (3 ครั้ง)</span>
+          <h3 id="preg-pp-title" class="font-display font-bold text-lg">ยินดีด้วยค่ะคุณแม่</h3>
+          <p id="preg-pp-sub" class="text-xs text-medical-50">-</p>
+        </div>
+        <div id="preg-pp-visits-list" class="space-y-2 text-sm"></div>
+        <div class="bg-rose-50 border border-rose-200 rounded-xl p-3.5 space-y-1.5">
+          <h4 class="font-display font-bold text-sm text-rose-700">🚨 อาการอันตรายหลังคลอดที่ต้องรีบมา รพ.</h4>
+          <ul class="text-xs text-slate-700 space-y-1 list-disc pl-4">
+            <li>เลือดออกชุ่มผ้าอนามัยมากกว่า 1 ผืน/ชั่วโมง หรือมีก้อนเลือดขนาดใหญ่</li>
+            <li>มีไข้สูง หนาวสั่น ปวดท้องน้อยมาก หรือน้ำคาวปลามีกลิ่นเหม็น</li>
+            <li>ปวดศีรษะรุนแรง ตาพร่ามัว จุกแน่นลิ้นปี่ (ครรภ์เป็นพิษหลังคลอด)</li>
+            <li>ทารกตัวเหลืองจัด ซึม ไม่ดูดนม หรือสะดือมีหนอง/กลิ่นเหม็น</li>
+          </ul>
+        </div>
+      </div>
 
       <!-- สมุดฝากครรภ์ดิจิทัล (แสดงความคืบหน้า นัดครั้งถัดไป และประวัติรับบริการรายครั้ง) -->
       <div id="preg-anc-journey-box" class="hidden bg-white rounded-2xl shadow-sm border-2 border-medical-200 p-4 sm:p-5 space-y-4"></div>
@@ -583,7 +692,7 @@
 
       <!-- เนื้อหาหลักพยาบาล (แสดงเมื่อผ่านสิทธิ์แล้ว) -->
       <div id="nurse-authorized-content" class="space-y-5">
-        <!-- แถบนำทาง 3 แท็บของพยาบาลคลินิก ANC -->
+        <!-- แถบนำทาง 4 แท็บของพยาบาลคลินิก ANC & หลังคลอด -->
         <div class="bg-white p-1.5 rounded-2xl shadow-sm border border-medical-100 flex gap-1.5 overflow-x-auto whitespace-nowrap">
           <button type="button" data-nurse-tab="dashboard"
             class="nurse-tab-btn flex-1 min-h-[46px] px-3 rounded-xl font-display font-bold text-xs sm:text-sm bg-medical-600 text-white shadow-sm transition shrink-0">
@@ -596,6 +705,10 @@
           <button type="button" data-nurse-tab="proactive"
             class="nurse-tab-btn flex-1 min-h-[46px] px-3 rounded-xl font-display font-semibold text-xs sm:text-sm text-slate-600 hover:bg-medical-50 transition shrink-0">
             🚨 3. อสม. &amp; Fast Track
+          </button>
+          <button type="button" data-nurse-tab="postpartum"
+            class="nurse-tab-btn flex-1 min-h-[46px] px-3 rounded-xl font-display font-semibold text-xs sm:text-sm text-slate-600 hover:bg-medical-50 transition shrink-0">
+            👶 4. เยี่ยมหลังคลอด
           </button>
         </div>
 
@@ -869,6 +982,66 @@
           <!-- Case Cards List -->
           <div id="nurse-cases-container" class="space-y-3"></div>
         </div>
+
+        <!-- ===== NURSE TAB 4: ระบบติดตามเยี่ยมหลังคลอด 3 ครั้ง (เกณฑ์กรมอนามัย) ===== -->
+        <div id="nurse-panel-postpartum" class="hidden space-y-5">
+          <!-- KPI 4 Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl p-4 border border-medical-100 shadow-sm">
+              <span class="text-xs text-slate-500 block">แม่หลังคลอดทั้งหมด</span>
+              <strong id="pp-kpi-total" class="font-display text-2xl text-medical-700">0</strong>
+            </div>
+            <div class="bg-amber-50 rounded-2xl p-4 border border-amber-200 shadow-sm">
+              <span class="text-xs text-amber-700 block font-semibold">ถึงกำหนดเยี่ยมช่วงนี้</span>
+              <strong id="pp-kpi-due" class="font-display text-2xl text-amber-700">0</strong>
+            </div>
+            <div class="bg-rose-50 rounded-2xl p-4 border border-rose-200 shadow-sm">
+              <span class="text-xs text-rose-700 block font-semibold">เสี่ยงหลังคลอด / 2Q</span>
+              <strong id="pp-kpi-risk" class="font-display text-2xl text-rose-600">0</strong>
+            </div>
+            <div class="bg-emerald-50 rounded-2xl p-4 border border-emerald-200 shadow-sm">
+              <span class="text-xs text-emerald-700 block font-semibold">เยี่ยมครบ 3 ครั้งแล้ว</span>
+              <strong id="pp-kpi-done" class="font-display text-2xl text-emerald-700">0</strong>
+            </div>
+          </div>
+
+          <!-- Toolbar & Filter -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-medical-100 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="font-display text-base sm:text-lg font-bold text-medical-800">👶 ทะเบียนติดตามเยี่ยมหลังคลอด 3 ครั้ง (กรมอนามัย)</h2>
+                <p class="text-xs text-slate-500">ครั้งที่ 1: 1–7 วัน • ครั้งที่ 2: 8–15 วัน • ครั้งที่ 3: 16–42 วัน (คำนวณอัตโนมัติจากวันคลอด)</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openPostpartumModal()" class="min-h-[44px] px-4 rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-display font-bold text-xs sm:text-sm shadow-sm">
+                  + บันทึกคลอด / เพิ่มเคส
+                </button>
+                <button type="button" id="pp-export-csv-btn" class="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold">
+                  📊 Export CSV
+                </button>
+                <button type="button" id="pp-refresh-btn" class="min-h-[44px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold border border-slate-200">
+                  🔄 รีเฟรช
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="pp-search-input" type="text" placeholder="ค้นหา ชื่อแม่ / HN / หมู่บ้าน..."
+                class="flex-1 sm:max-w-xs min-h-[42px] px-3 py-1.5 rounded-xl border border-slate-300 outline-none focus:border-medical-500" />
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-pp-filter="ALL" class="pp-filter-btn min-h-[38px] px-3 rounded-full text-xs font-bold bg-medical-600 text-white">ทั้งหมด</button>
+                <button type="button" data-pp-filter="DUE" class="pp-filter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">⏳ ถึงกำหนดเยี่ยม</button>
+                <button type="button" data-pp-filter="RISK" class="pp-filter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">🔴 เสี่ยงหลังคลอด</button>
+                <button type="button" data-pp-filter="DONE" class="pp-filter-btn min-h-[38px] px-3 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">✅ ครบ 3 ครั้ง</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Postpartum Case Cards Container -->
+          <div id="pp-cases-container" class="space-y-3">
+            <div class="bg-white rounded-2xl p-6 text-center text-sm text-slate-400 border border-slate-100">กำลังโหลดข้อมูลเยี่ยมหลังคลอด...</div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1071,6 +1244,168 @@
     </table>
   </div>
 
+  <!-- ==================== 4.8 Modal บันทึกคลอด & เยี่ยมหลังคลอด 3 ครั้ง ==================== -->
+  <div id="pp-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto no-print">
+    <div class="bg-white w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden border border-medical-100 my-4 max-h-[92dvh] flex flex-col">
+      <div class="bg-gradient-to-r from-medical-700 to-softgreen-600 text-white px-5 py-3.5 flex items-center justify-between gap-2">
+        <h3 id="pp-modal-title" class="font-display font-bold text-base sm:text-lg">👶 บันทึกคลอด &amp; ติดตามเยี่ยมหลังคลอด 3 ครั้ง</h3>
+        <button type="button" onclick="closePostpartumModal()" class="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold flex items-center justify-center shrink-0">✕</button>
+      </div>
+
+      <form id="pp-edit-form" class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+        <input type="hidden" id="pp-row-index" />
+        <input type="hidden" id="pp-mother-line-id" />
+
+        <!-- 1. ข้อมูลมารดาและการคลอด -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+          <p class="text-xs font-bold text-medical-800">1. ข้อมูลมารดาและการคลอด</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="pp-hn" class="block text-xs font-semibold text-slate-600 mb-1">HN</label>
+              <input id="pp-hn" type="text" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="pp-name" class="block text-xs font-semibold text-slate-600 mb-1">ชื่อ - สกุล มารดา <span class="text-red-500">*</span></label>
+              <input id="pp-name" type="text" required class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="pp-age" class="block text-xs font-semibold text-slate-600 mb-1">อายุ (ปี)</label>
+              <input id="pp-age" type="number" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="pp-phone" class="block text-xs font-semibold text-slate-600 mb-1">เบอร์โทร</label>
+              <input id="pp-phone" type="tel" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="pp-village" class="block text-xs font-semibold text-slate-600 mb-1">หมู่บ้าน / รพ.สต.</label>
+              <input id="pp-village" type="text" placeholder="เช่น ม.3 บ้านหัน" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="pp-delivery-date" class="block text-xs font-semibold text-slate-600 mb-1">วันคลอด <span class="text-red-500">*</span></label>
+              <input id="pp-delivery-date" type="date" required onchange="renderPpWindowsPreview()" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-medical-300 bg-white outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="pp-delivery-type" class="block text-xs font-semibold text-slate-600 mb-1">วิธีการคลอด</label>
+              <select id="pp-delivery-type" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none">
+                <option value="คลอดปกติ (NL)">คลอดปกติ (NL)</option>
+                <option value="ผ่าตัดคลอด (C/S)">ผ่าตัดคลอด (C/S)</option>
+                <option value="ช่วยคลอด (V/E หรือ F/E)">ช่วยคลอด (V/E หรือ F/E)</option>
+              </select>
+            </div>
+            <div>
+              <label for="pp-delivery-place" class="block text-xs font-semibold text-slate-600 mb-1">สถานที่คลอด</label>
+              <input id="pp-delivery-place" type="text" value="รพ.โนนศิลา" class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+          </div>
+
+          <!-- แสดงช่วงวันเยี่ยม 3 ครั้งที่คำนวณอัตโนมัติ -->
+          <div id="pp-windows-preview" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs pt-1"></div>
+        </div>
+
+        <!-- 2. ข้อมูลทารกแรกเกิด -->
+        <div class="bg-softgreen-50/70 border border-softgreen-200 rounded-xl p-4 space-y-3">
+          <p class="text-xs font-bold text-softgreen-600">2. ข้อมูลทารกแรกเกิด &amp; การเลี้ยงลูกด้วยนมแม่</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="pp-baby-gender" class="block text-xs font-semibold text-slate-600 mb-1">เพศทารก</label>
+              <select id="pp-baby-gender" class="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none">
+                <option value="">-- ระบุ --</option>
+                <option value="ชาย">ชาย</option>
+                <option value="หญิง">หญิง</option>
+                <option value="แฝด">แฝด</option>
+              </select>
+            </div>
+            <div>
+              <label for="pp-birth-weight" class="block text-xs font-semibold text-slate-600 mb-1">น้ำหนักแรกเกิด (กรัม)</label>
+              <input id="pp-birth-weight" type="number" placeholder="เช่น 3100" class="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+            </div>
+            <div>
+              <label for="pp-feeding" class="block text-xs font-semibold text-slate-600 mb-1">การเลี้ยงลูกด้วยนม</label>
+              <select id="pp-feeding" class="w-full min-h-[42px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none">
+                <option value="นมแม่ล้วน">นมแม่ล้วน (Exclusive BF)</option>
+                <option value="นมแม่ร่วมกับนมผสม">นมแม่ร่วมกับนมผสม</option>
+                <option value="นมผสม">นมผสม</option>
+              </select>
+            </div>
+          </div>
+          <input id="pp-baby-note" type="text" placeholder="หมายเหตุทารก (เช่น ตัวเหลือง / สะดือ / น้ำหนักขึ้นดี)..."
+            class="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-sm outline-none" />
+        </div>
+
+        <!-- 3. คัดกรองความเสี่ยงหลังคลอด -->
+        <div class="bg-white border border-rose-200 rounded-xl p-3.5 space-y-2">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="pp-chk-risk" type="checkbox" class="w-5 h-5 accent-rose-600" />
+            <span class="text-sm font-bold text-rose-700">พบภาวะเสี่ยงหลังคลอด / ซึมเศร้าหลังคลอด (2Q)</span>
+          </label>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="appendPpRiskTag('ตกเลือดหลังคลอด (PPH)')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">ตกเลือด (PPH)</button>
+            <button type="button" onclick="appendPpRiskTag('แผลคลอดบวม/ติดเชื้อ')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">แผลติดเชื้อ</button>
+            <button type="button" onclick="appendPpRiskTag('ความดันโลหิตสูงหลังคลอด')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">ความดันสูง</button>
+            <button type="button" onclick="appendPpRiskTag('เสี่ยงซึมเศร้าหลังคลอด (2Q+)')" class="text-xs px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">ซึมเศร้า (2Q+)</button>
+            <button type="button" onclick="appendPpRiskTag('เต้านมคัดตึง/หัวนมแตก')" class="text-xs px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">เต้านมคัด</button>
+            <button type="button" onclick="appendPpRiskTag('ทารกตัวเหลือง/น้ำหนักน้อย')" class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">ทารกตัวเหลือง</button>
+          </div>
+          <input id="pp-risk-text" type="text" placeholder="ระบุรายละเอียดความเสี่ยง (เว้นว่างหากปกติ)..."
+            class="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none" />
+        </div>
+
+        <!-- 4. บันทึกการเยี่ยมหลังคลอด 3 ครั้ง -->
+        <div class="space-y-2.5">
+          <p class="text-xs font-bold text-slate-700">3. บันทึกการเยี่ยมหลังคลอด 3 ครั้ง (ตามเกณฑ์กรมอนามัย)</p>
+          <div class="grid grid-cols-1 gap-2.5">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <p class="text-xs font-bold text-medical-800">✅ ครั้งที่ 1 (ช่วง 1–7 วันหลังคลอด) — แผลคลอด / มดลูก / น้ำคาวปลา / นมแม่ / ทารกตัวเหลือง</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="pp-v1-date" type="date" class="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+                <input id="pp-v1-by" type="text" placeholder="ผู้เยี่ยม (เช่น พยาบาล / อสม.)" class="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+              </div>
+              <input id="pp-v1-note" type="text" placeholder="ผลการตรวจเยี่ยมครั้งที่ 1..." class="w-full min-h-[38px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <p class="text-xs font-bold text-medical-800">✅ ครั้งที่ 2 (ช่วง 8–15 วันหลังคลอด) — ติดตามแผล / คัดกรองซึมเศร้า 2Q / น้ำหนักทารก</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="pp-v2-date" type="date" class="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+                <input id="pp-v2-by" type="text" placeholder="ผู้เยี่ยม (เช่น พยาบาล / อสม.)" class="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+              </div>
+              <input id="pp-v2-note" type="text" placeholder="ผลการตรวจเยี่ยมครั้งที่ 2..." class="w-full min-h-[38px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <p class="text-xs font-bold text-medical-800">✅ ครั้งที่ 3 (ช่วง 16–42 วันหลังคลอด) — ตรวจหลังคลอด 6 สัปดาห์ / คุมกำเนิด / วัคซีนทารก</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="pp-v3-date" type="date" class="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+                <input id="pp-v3-by" type="text" placeholder="ผู้เยี่ยม (เช่น พยาบาล / อสม.)" class="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+              </div>
+              <input id="pp-v3-note" type="text" placeholder="ผลการตรวจเยี่ยมครั้งที่ 3..." class="w-full min-h-[38px] px-3 rounded-lg border border-slate-300 bg-white text-sm" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. วางแผนคุมกำเนิด -->
+        <div>
+          <label for="pp-contraception" class="block text-xs font-semibold text-slate-600 mb-1">การวางแผนครอบครัว / คุมกำเนิดหลังคลอด</label>
+          <input id="pp-contraception" type="text" placeholder="เช่น ยาฝังคุมกำเนิด / ยาฉีด DMPA / ยาเม็ดให้นมบุตร / ทำหมัน"
+            class="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-slate-300 bg-white outline-none" />
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2 sticky bottom-0 bg-white pb-1">
+          <button type="button" onclick="closePostpartumModal()" class="min-h-[44px] px-4 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold">ยกเลิก</button>
+          <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-medical-600 hover:bg-medical-700 text-white font-display font-bold text-sm shadow-sm">
+            💾 บันทึกข้อมูลเยี่ยมหลังคลอด
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== 5. Loading & Toast ==================== -->
   <div id="loading-overlay" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center">
     <div class="bg-white px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3">
@@ -1081,6 +1416,6 @@
 
   <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] px-4 py-3 rounded-xl shadow-lg text-white font-medium text-center text-base transition"></div>
 
-  <script src="app.js?v=20261222-4"></script>
+  <script src="app.js?v=20261224-1"></script>
 </body>
 </html>
