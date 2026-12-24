@@ -356,8 +356,11 @@ async function handleAcceptPDPA() {
     showToast('บันทึกความยินยอม PDPA เรียบร้อยแล้ว', 'success');
     if (STATE.role === 'nurse') {
       loadNurseCases();
+    } else if (STATE.role === 'vhv') {
+      checkVhvAccessAndRender();
     } else if (STATE.role === 'pregnant') {
       loadMyANCSummary();
+      loadMyPostpartumSummary();
     }
   } catch (err) {
     showToast('ไม่สามารถบันทึกความยินยอมได้: ' + err.message, 'error');
