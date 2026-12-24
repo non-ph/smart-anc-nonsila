@@ -233,7 +233,7 @@
   </div>
 
   <!-- ==================== 3. Main Content ==================== -->
-  <main id="main-container" class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-5 space-y-5 overflow-x-hidden">
+  <main id="main-container" class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-5 pb-24 space-y-5 overflow-x-hidden">
 
     <!-- ########## VIEW A: โมดูลสำหรับ อสม. (role=vhv) ########## -->
     <section id="view-vhv" class="hidden space-y-5">
@@ -1096,11 +1096,12 @@
     </form>
   </div>
 
-  <!-- ==================== 4.5 ปุ่มทางลัดลอยมุมขวาล่าง (FAB) สำหรับพยาบาล ==================== -->
+  <!-- ==================== 4.5 ปุ่มทางลัดลอยมุมขวาล่าง (FAB) สำหรับพยาบาล (แสดงเฉพาะแท็บ 1-2) ==================== -->
   <button type="button" id="reg-fab-add" onclick="openRegPatientModal()" title="ทางลัด: กรอกข้อมูลผู้มารับบริการ (รายเก่า / รายใหม่)"
-    class="hidden fixed right-4 bottom-5 z-40 no-print bg-gradient-to-r from-medical-600 to-softgreen-600 hover:opacity-95 text-white font-display font-bold px-4 sm:px-5 min-h-[52px] rounded-full shadow-xl transition flex items-center gap-2"
+    class="hidden fixed right-4 bottom-5 z-40 no-print bg-gradient-to-r from-medical-600 to-softgreen-600 hover:opacity-95 text-white font-display font-bold w-14 h-14 sm:w-auto sm:h-auto sm:px-5 sm:min-h-[50px] rounded-full shadow-xl transition flex items-center justify-center gap-2"
     style="margin-bottom: env(safe-area-inset-bottom);">
-    <span>➕ กรอกข้อมูลผู้รับบริการ</span>
+    <span class="text-xl sm:text-base leading-none">➕</span>
+    <span class="hidden sm:inline text-sm">กรอกข้อมูลผู้รับบริการ</span>
   </button>
 
   <!-- ==================== 4.6 Modal บันทึก/แก้ไขทะเบียน ANC 8 ครั้ง (รายเก่า-รายใหม่ + หลายรอบ + คำนวณศุกร์) ==================== -->
@@ -1439,6 +1440,6 @@
   <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] px-4 py-3 rounded-xl shadow-lg text-white font-medium text-center text-base transition"></div>
 
   <datalist id="nonsila-villages-list"></datalist>
-  <script src="app.js?v=20261224-4"></script>
+  <script src="app.js?v=20261224-5"></script>
 </body>
 </html>

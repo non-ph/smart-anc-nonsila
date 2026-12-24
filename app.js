@@ -37,7 +37,8 @@ const STATE = {
   ppCases: [],
   ppFilter: 'ALL',
   ppLoaded: false,
-  vhvPpCases: []
+  vhvPpCases: [],
+  pendingProactiveTransfer: null
 };
 
 let toastTimer = null;
@@ -784,10 +785,19 @@ async function loadNurseCases() {
     if (fabBtn && STATE.role === 'nurse') fabBtn.classList.remove('hidden');
 
     if (res.staffScope) applyStaffScopeUI(res.staffScope);
-    STATE.nurseCasesCache = res.cases || [];
+    // แยกเคสทะเบียนเดิม (REG-) ออกจากแท็บ 3 เพราะมีแท็บ 2 ทะเบียน ANC 8 ครั้งแยกเต็มรูปแบบแล้ว
+    STATE.nurseCasesCache = (res.cases || []).filter(c =>
+      !String(c.caseId || '').startsWith('REG-') && c.source !== 'REGISTRY'
+    );
     updateNurseKPIs(STATE.nurseCasesCache);
     renderVillageSummary(STATE.nurseCasesCache);
     renderNurseCases();
+
+    // ซ่อน/แสดงปุ่มลอยตามแท็บปัจจุบัน
+    if (fabBtn && STATE.role === 'nurse') {
+      const showFab = STATE.nurseTab === 'dashboard' || STATE.nurseTab === 'registry';
+      fabBtn.classList.toggle('hidden', !showFab);
+    }
 
     // โหลดแดชบอร์ด, ทะเบียน ANC 8 ครั้ง และเยี่ยมหลังคลอดแบบขนานเมื่อผ่านสิทธิ์แล้ว
     if (!STATE.regLoaded) {
@@ -2243,6 +2253,12 @@ function switchNurseTab(tab) {
   if (pPro) pPro.classList.toggle('hidden', tab !== 'proactive');
   if (pPP) pPP.classList.toggle('hidden', tab !== 'postpartum');
 
+  // แสดงปุ่มลอยกรอกข้อมูล ANC เฉพาะแท็บ 1-2 เพื่อไม่ให้บังการ์ดในแท็บ 3-4
+  const fabBtn = document.getElementById('reg-fab-add');
+  if (fabBtn && STATE.role === 'nurse' && STATE.nurseAuthorized) {
+    fabBtn.classList.toggle('hidden', !(tab === 'dashboard' || tab === 'registry'));
+  }
+
   if (tab === 'dashboard' && regMonthlyChartInstance) {
     setTimeout(() => regMonthlyChartInstance.resize(), 60);
   } else if (tab === 'postpartum' && !STATE.ppLoaded) {
@@ -3226,6 +3242,7 @@ function openRegEditModal(rowIndex) {
 }
 
 function closeRegPatientModal() {
+  STATE.pendingProactiveTransfer = null;
   document.getElementById('reg-edit-modal').classList.add('hidden');
 }
 
@@ -3274,9 +3291,29 @@ async function handleRegFormSubmit(e) {
     }
 
     if (res.status === 'ok') {
+      const pendingCase = STATE.pendingProactiveTransfer;
       closeRegPatientModal();
-      showToast(`✅ ${res.message || 'บันทึกข้อมูลเรียบร้อยแล้ว'}`, 'success');
-      await Promise.all([loadRegDashboardStats(), loadRegPatients()]);
+
+      // หากมาจากการกด "✨ รับเข้าทะเบียน ANC 8 ครั้ง" จากแท็บ อสม./Fast Track ให้ปิดสถานะเคสต้นทางให้อัตโนมัติ
+      if (pendingCase && pendingCase.caseId && !STATE.isDemoMode) {
+        try {
+          await callBackend({
+            action: 'confirmFirstANC',
+            caseId: pendingCase.caseId,
+            gaWeeksActual: pendingCase.gaWeeks || 10,
+            gaDaysActual: pendingCase.gaDays || 0,
+            nurseUserId: STATE.userId,
+            nursePin: STATE.nursePin || '',
+            nurseName: STATE.displayName
+          });
+          await loadNurseCases();
+        } catch (syncErr) {
+          console.warn('Auto-close proactive case warning:', syncErr);
+        }
+      }
+
+      showToast(`✅ ${res.message || 'บันทึกข้อมูลเรียบร้อยแล้ว'}${pendingCase ? ' และอัปเดตสถานะเคส อสม. เรียบร้อย' : ''}`, 'success');
+      await Promise.all([loadRegDashboardStats(), loadRegPatients(true)]);
     } else {
       showToast(res.message || 'ไม่สามารถบันทึกข้อมูลได้', 'error');
     }
@@ -3295,6 +3332,13 @@ function transferProactiveCaseToRegistry(cacheIdx) {
   if (!c) return;
 
   openRegPatientModal();
+  const rawW = Number.isFinite(Number(c.gaWeeks)) && c.gaWeeks !== null && c.gaWeeks !== '' ? Number(c.gaWeeks) : 10;
+  const rawD = Number.isFinite(Number(c.gaDays)) && c.gaDays !== null && c.gaDays !== '' ? Number(c.gaDays) : 0;
+  STATE.pendingProactiveTransfer = {
+    caseId: c.caseId,
+    gaWeeks: Math.max(1, Math.min(42, rawW)),
+    gaDays: Math.max(0, Math.min(6, rawD))
+  };
   document.getElementById('reg-name').value = c.patientName || '';
   const noteParts = [];
   if (c.village) noteParts.push(c.village);
